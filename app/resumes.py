@@ -48,19 +48,24 @@ def _pdf_page_text(page):
 def digest(text): return hashlib.sha256(text.encode('utf-8')).hexdigest()
 def read_resume(name,content):
     if len(content)>5*1024*1024: raise AppError('INPUT_TOO_LARGE')
+    if not content: raise AppError('INVALID_INPUT','文件为空，请重新选择简历。')
     suffix=Path(name).suffix.lower()
     try:
         if suffix=='.pdf':
             reader=PdfReader(io.BytesIO(content))
-            if len(reader.pages)>50: raise AppError('INPUT_TOO_LARGE')
+            if len(reader.pages)>50: raise AppError('INPUT_TOO_LARGE','PDF 超过 50 页，请仅保留简历页。')
             text=normalize_resume_bullets('\n'.join(_pdf_page_text(page) for page in reader.pages))
             if len(re.sub(r'\s','',text))<30: raise AppError('PDF_NO_TEXT')
         elif suffix in {'.txt','.md'}: text=content.decode('utf-8-sig')
-        else: raise AppError('INVALID_INPUT')
+        else: raise AppError('INVALID_INPUT','格式不支持，请转换为文字版 PDF、TXT 或 Markdown。')
+    except UnicodeDecodeError:
+        raise AppError('INVALID_INPUT','文本编码错误，请另存为 UTF-8 或直接粘贴简历。') from None
     except AppError: raise
-    except Exception: raise AppError('INVALID_INPUT') from None
-    if not text.strip(): raise AppError('INVALID_INPUT')
-    if len(text)>40000: raise AppError('INPUT_TOO_LARGE')
+    except Exception: raise AppError('INVALID_INPUT','文件无法解析，请检查 PDF 是否损坏或加密。') from None
+    if not text.strip(): raise AppError('INVALID_INPUT','文件只有空白，请填写简历内容。')
+    if len(text)>40000: raise AppError('INPUT_TOO_LARGE','简历正文超过 40000 字符，请精简后重试。')
+    if re.search(r'菜单|营业时间|今日特价|价目表', text) and not re.search(r'工作经历|教育经历|求职|项目经历|本科|学历|工作经验',text):
+        raise AppError('INVALID_INPUT','内容疑似菜单，未识别到简历经历。请重新选择或粘贴简历。')
     return text.strip()
 def split_semantic(text,source):
     parts=re.split(r'(?m)(?=^#{1,4} |^(?:教育|项目|技能|实习|工作|个人|荣誉)[^\n]{0,25}$)',text)

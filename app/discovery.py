@@ -5,6 +5,7 @@ from functools import lru_cache
 from .audit import measure
 from .discovery_models import DiscoveryRequest, JobCandidate, LocalSource, job_identity
 from .discovery_online import Himalayas, PLATFORM_NAMES, remote_query
+from .resume_review import diagnose
 from .discovery_rules import RULE_VERSION, assess, evidence_index, prepare_match_evidence, rank_batch, select_candidates, suggest
 from .errors import AppError
 from .resumes import digest
@@ -65,7 +66,7 @@ class Discovery:
                 self.store.set(key, cached)
         preferences = self.store.get('preferences') or {}
         return {'resume_id': resume_id, 'resume_version':resume['version'], 'occupation_version':version,
-                'preferred_terms':preferences.get('keywords', []), **cached}
+                'review':diagnose(resume['text']), 'preferred_terms':preferences.get('keywords', []), **cached}
 
     def source_status(self):
         return {'sources':[{'id':key,'name':PLATFORM_NAMES[key],'ready':source.ready}

@@ -6,10 +6,11 @@ from itertools import zip_longest
 from .discovery_models import MatchExtraction, SearchSuggestions, job_identity, normalized, term_matches
 from .policy import unsafe_instruction
 from .resumes import normalize_resume_bullets
+from .resume_review import primary_role
 from .occupations import TECH, directions, duty_roles
 
-RULE_VERSION = 'discovery-8'
-GRADES = ['夯', '顶级', '人上人', 'npc', '拉完了']
+RULE_VERSION = 'discovery-10'
+GRADES = ['高度匹配', '较为匹配', '部分匹配', '证据不足', '条件不符']
 SKILLS = (
     'Python', 'FastAPI', 'Flask', 'SQL', 'RAG', 'Agent', '工具调用', '工作流', '检索', '模型 API',
     'REST API', 'Docker', 'Kubernetes', 'CUDA', 'C++', 'PyTorch', 'Transformer', 'CLIP',
@@ -43,7 +44,7 @@ def evidence_index(text):
         if not line or '\ufffd' in line or '\uf09f' in line or re.search(r'@|\b1[3-9]\d{9}\b|联系方式|住址', line) or unsafe_instruction(line):
             continue
         heading = next(((label, pattern) for label,pattern in headings
-                        if re.match(r'^(?:'+pattern+r')(?:$|\s*[:：｜|]|\s+[–—-]\s+)', line, re.I)), None)
+                        if re.match(r'^(?:'+pattern+r')(?:$|\s*[:：｜|]|\s+[–—-]\s+|\s+(?=(?:19|20)\d\d))', line, re.I)), None)
         if heading:
             category = heading[0]
             if re.fullmatch(heading[1]+r'\s*[:：]?', line,re.I):
@@ -85,6 +86,10 @@ def suggest(service, index, template_path=None):
                 mode = 'local_fallback'
         except Exception:
             mode = 'local_fallback'
+    primary = primary_role(index, local)
+    if primary:
+        options = [primary, *(item for item in options if item['term'] != primary['term']
+                              and (not primary['role_id'] or item['role_id'] != primary['role_id']))][:3]
     return {'suggestions':options, 'mode':mode, 'needs_input':len(options)<3,
             'summary': {name:[row for row in index if row['category']==name][:8]
                         for name in ('求职方向','工作','实习','项目','技能','教育','认证')}}
@@ -195,7 +200,7 @@ def hard_conditions(job, request):
     education = [{'name':'学历', 'status':('符合' if degree == 'phd' else '冲突')
                   if doctoral and degree else '待确认', 'evidence':doctoral or preferred,
                   'question':'是否仅接受符合原文要求的博士申请者？'}] if doctoral else []
-    return education + ([{'name':'执业资质','status':'待确认','evidence':credential,'question':'是否满足适用地区的执业资质？'}]
+    rows = education + ([{'name':'执业资质','status':'待确认','evidence':credential,'question':'是否满足适用地区的执业资质？'}]
             if credential else []) + [
         {'name':'每周出勤', 'status':('冲突' if request.weekly_days < days else '符合')
          if days and request.weekly_days else '待确认', 'evidence':weeks.group() if weeks else None,
@@ -218,6 +223,44 @@ def hard_conditions(job, request):
          'evidence':job.city, 'question':'办公地点和远程安排是否可以协商？'},
     ]
 
+    if not is_internship and (full_time or re.search(r'全职|full[- ]time', jd, re.I)):
+        rows = [row for row in rows if row['name'] not in ('每周出勤','实习期限','毕业届别','岗位类型')]
+        if full_time or re.search(r'全职|full[- ]time', jd, re.I):
+            rows.append({'name':'岗位类型', 'status':'冲突' if wants_internship else '符合',
+                         'evidence':'全职','question':''})
+    if senior:
+        next(row for row in rows if row['name']=='正式经验')['question'] = '请核对自己的正式工作经历是否满足该年限。'
+    return rows
+
+
+def hr_questions(job, conditions):
+    text = f'{job.title} {job.jd or job.jd_summary or ""}'
+    questions = []
+    if re.search(r'会计|财务|出纳|accountant',text,re.I):
+        if not re.search(r'财务系统|金蝶|用友|SAP|ERP',text,re.I):
+            questions.append('团队日常使用哪套财务系统？')
+        if not re.search(r'月末.{0,8}(?:排班|加班|调休)',text):
+            questions.append('月末结账期间团队如何安排分工和复核？')
+    elif re.search(r'后端|backend|API|服务端',text,re.I):
+        if not re.search(r'轮值|值班|on.call',text,re.I):
+            questions.append('后端开发需要承担线上故障值班吗？')
+        if not re.search(r'首月|前三个月|入职后',text):
+            questions.append('入职后优先负责哪个服务模块？')
+    full_time = any(row['name']=='岗位类型' and row['evidence']=='全职' for row in conditions)
+    if not full_time and (re.search(r'实习生|实习岗|\bintern(?:ship)?\b',text,re.I) or (job.employment_type or '').lower() in ('实习','intern','internship')):
+        for row in conditions:
+            if row['name'] in ('每周出勤','实习期限') and not row['evidence']:
+                if row['name']=='实习期限' and re.search(r'个月|月以上|months?',text,re.I):
+                    continue
+                questions.append('最低实习时长是多少？' if row['name']=='实习期限' else row['question'])
+    if not questions:
+        duty = re.search(r'(?:负责|参与|开展)([^。，；\n]{3,24})',text)
+        if duty and not re.search(r'交付物|验收标准|考核',text):
+            questions.append(f'在“{duty[1]}”这项工作中，团队最看重哪些交付成果？')
+    if not questions and not re.search(r'考核|首月|前三个月|试用期',text):
+        questions.append('团队如何评估这个岗位前三个月的工作成果？')
+    return questions
+
 
 def rank_batch(jobs, *, sort=True):
     def by_rank_and_score(job):
@@ -228,7 +271,7 @@ def rank_batch(jobs, *, sort=True):
     for job in jobs:
         if (analysis := job['analysis']) is not None:
             rank = analysis['rank']
-            job['analysis'] = {**analysis, 'evidence_rank':rank, 'evidence_grade':GRADES[rank]}
+            job['analysis'] = {**analysis, 'grade':GRADES[rank], 'evidence_rank':rank, 'evidence_grade':GRADES[rank]}
             counts[rank] += 1
     if sort:
         jobs.sort(key=by_rank_and_score)
@@ -259,7 +302,7 @@ JD_HEADINGS = (
 def split_job_text(jd):
     sections = {key: [] for key in ('duties', 'required', 'bonus', 'background')}
     current = 'duties'
-    parts = (part.strip() for part in re.split(r'[。；;\n]+|[.!?](?=\s)', jd) if part.strip())
+    parts = (part.strip() for part in re.split(r'[。；;\n]+|[.!?](?=\s)|[，,]\s*(?=要求|需要|熟练使用|必须|负责|加分)', jd) if part.strip())
     for number, part in enumerate(parts):
         if number == 120:
             break
@@ -283,7 +326,7 @@ def split_job_text(jd):
             key = 'background'
         elif re.search(r'加分|优先|nice to have|bonus|preferred', plain, re.I):
             key = 'bonus'
-        elif re.search(r'必须|需要具备|需具备|熟练掌握|\b(?:required|must have|proficiency in)\b', plain, re.I):
+        elif re.search(r'^要求|^需要|^熟练使用|必须|需要具备|需具备|熟练掌握|\b(?:required|must have|proficiency in)\b', plain, re.I):
             key = 'required'
         else:
             key = current
@@ -356,7 +399,14 @@ def assess(service, job, index, request, *, use_model=True):
     required_coverage = len(required_skills - set(missing)) / len(required_skills) if required_skills else .5
     score = round(45 * duty_coverage + 30 * project_coverage + 25 * required_coverage)
 
+    score_basis = (f'职责技能覆盖 {len(duty_skills & practice_skills)}/{len(duty_skills)}（45 分） · '
+                   f'经历佐证 {len(duty_skills & project_skills)}/{len(duty_skills)}（30 分） · '
+                   + (f'必需技能覆盖 {len(required_skills - set(missing))}/{len(required_skills)}（25 分）'
+                      if required_skills else '未提取到必需技能，该项按一半计分'))
+    if not duty_skills:
+        score_basis = '未提取到可计分的职责技能，仅按必需技能计分。' if required_skills else '缺少可计分的技能信息，仅计基础分。'
     if responsibility_lines and not skills:
+        score_basis = f'按职责证据计分，找到 {len(responsibility_lines)} 行相关经历，最高 78 分。'
         score = max(score, min(78, 56+7*len(responsibility_lines)))
     if conflicts or non_technical and evidence.technical and not responsibility_lines:
         grade, reason = 4, '存在明确硬条件冲突' if conflicts else '实际职责与简历的技术经历方向不符'
@@ -373,10 +423,10 @@ def assess(service, job, index, request, *, use_model=True):
     else:
         grade, reason = 2, '部分技能相关，核心职责的项目证据有限'
     return {
-        'grade': GRADES[grade], 'match_score': score, 'rank': grade, 'reason': reason, 'evaluation_mode': mode,
+        'grade': GRADES[grade], 'score_basis': score_basis, 'match_score': score, 'rank': grade, 'reason': reason, 'evaluation_mode': mode,
         'duties': extract['duties'][:5], 'required': extract['required'][:5], 'bonus': extract['bonus'][:5],
         'evidence': display_evidence, 'gaps': missing or (['现有文字未显示明确技能缺口，按 JD 人工核对'] if relevant else ['简历缺少可定位的相关经历']),
-        'conditions': conditions, 'questions': [row['question'] for row in conditions if row['status']=='待确认'],
+        'conditions': conditions, 'questions': hr_questions(job, conditions),
         'recommendation': ['优先复核后投递', '核对关键条件后考虑投递', '补充相关经历后选择性投递',
                            '先向 HR 核对岗位信息和证据', '优先看其他岗位'][grade],
         'explanation': extract['explanation'][:500],

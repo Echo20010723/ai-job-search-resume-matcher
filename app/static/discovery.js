@@ -23,7 +23,31 @@
   const modeNames = {online:'在线搜索', demo:'脱敏演示', import:'本地 JSON 导入', paste:'粘贴岗位正文', source_page:'Offer岛本页分析'};
   const platformNames = {himalayas:'Himalayas', offerdao:'Offer岛', greenhouse:'Greenhouse', careerjet:'Careerjet 中国', boss:'旧 BOSS 批次'};
   const evaluationNames = {local_rules:'本地规则', local_fallback:'模型不可用 · 本地规则', model_with_rules:'模型提取 · 规则分档', model:'模型建议'};
-  const gradeNames = ['夯', '顶级', '人上人', 'npc', '拉完了'];
+  const gradeNames = ['高度匹配', '较为匹配', '部分匹配', '证据不足', '条件不符'];
+  // Decorative vector marks stay monochrome across platforms.
+  const gradePaths = [
+    'M9 1 2.8 9H7l-1 6 7.2-8H9z',
+    'M8 1 Q9 7 15 8 Q9 9 8 15 Q7 9 1 8 Q7 7 8 1Z',
+    'M8 1.8a6.2 6.2 0 1 0 0 12.4a6.2 6.2 0 1 0 0-12.4M8 1.8a6.2 6.2 0 1 0 0 12.4Z',
+    'M5 5a3 3 0 1 1 4.4 2.7Q8 8.3 8 10M8 13v.1',
+    'M8 1.8a6.2 6.2 0 1 0 0 12.4a6.2 6.2 0 1 0 0-12.4M3.7 3.7l8.6 8.6',
+  ];
+  function gradeBadge(tag, rank, text, count) {
+    const badge = el(tag, text, 'grade grade-'+rank);
+    if (gradePaths[rank]) {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+      svg.setAttribute('viewBox','0 0 16 16');
+      svg.setAttribute('aria-hidden','true');
+      const path = document.createElementNS(svg.namespaceURI,'path');
+      path.setAttribute('d',gradePaths[rank]);
+      path.setAttribute('fill',rank < 3 ? 'currentColor' : 'none');
+      path.setAttribute('fill-rule','evenodd');
+      svg.append(path);
+      badge.prepend(svg);
+    }
+    if (count != null) badge.append(' ',el('span',String(count),'grade-count'));
+    return badge;
+  }
   const stages = {queued:'排队中', fetching:'正在获取岗位', deduplicating:'正在去重', analyzing:'正在分析', complete:'已完成', partial:'部分岗位失败', failed:'任务失败'};
   const desktop = matchMedia('(min-width: 821px)');
   const terminal = stage => ['complete','partial','failed','interrupted'].includes(stage);
@@ -220,6 +244,103 @@
   };
   get('discovery-use-example').onclick = event =>
     loadResume(() => post('/api/discovery/example', {}), {kind:'example', trigger:event.currentTarget});
+  function prepareReview(review) {
+    const button = get('check-resume');
+    button.hidden = !review;
+    if (!review) return;
+    button.textContent = '检查简历 · '+review.total+' 条提示';
+    const body = get('review-body');
+    body.replaceChildren(el('p', review.total ? '核对后逐条采纳，方括号内容需替换为真实信息。原简历保留。' : '基础检查未发现明显问题，请自行核实日期与成果。'));
+    if (review.total > review.issues.length) body.append(el('p','优先展示前 '+review.issues.length+' 条，请修改后重新检查。'));
+    const lines = review.text.split(/\r\n|\r|\n/);
+    const preview = el('pre');
+    const editors = new Map();
+    for (const issue of review.issues) {
+      const item = el('section');
+      const editor = el('textarea');
+      editor.value = issue.example;
+      editor.setAttribute('aria-label','第 '+issue.line+' 行修改稿');
+      const apply = el('button','采纳修改');
+      const undo = el('button','恢复原句','secondary');
+      const message = el('p');
+      const index = issue.line-1;
+      if (!editors.has(index)) editors.set(index,[]);
+      editors.get(index).push(message);
+      function update(value) {
+        lines[index] = value;
+        preview.textContent = lines.join('\n');
+        for (const note of editors.get(index)) note.textContent = '当前稿 · '+value;
+      }
+      apply.onclick = () => {
+        const value = editor.value.trim();
+        if (!value || /\[[^\]]*\]/.test(value)) {
+          message.textContent = '请先填写完整的真实内容。';
+          return;
+        }
+        update(value);
+      };
+      undo.onclick = () => update(issue.original);
+      item.append(el('h3','第 '+issue.line+' 行 · '+issue.kind),el('p',issue.reason),
+        el('p','原句 · '+issue.original),el('strong','修改示例'),editor,apply,undo,message);
+      body.append(item);
+    }
+    preview.textContent = review.text;
+    const save = el('button','下载成稿 TXT');
+    save.onclick = () => {
+      const link = el('a');
+      link.href = URL.createObjectURL(new Blob([preview.textContent],{type:'text/plain;charset=utf-8'}));
+      link.download = '简历修改稿.txt';
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+    };
+    const print = el('button','打印 / 保存 PDF','secondary');
+    print.onclick = () => {
+      const output = get('print-resume');
+      output.textContent = preview.textContent;
+      document.body.classList.add('printing-resume');
+      get('resume-review').close();
+      window.print();
+      document.body.classList.remove('printing-resume');
+      output.textContent = '';
+      get('resume-review').showModal();
+    };
+    body.append(el('h3','成稿预览'),preview,save,print);
+    button.onclick = () => get('resume-review').showModal();
+  }
+
+  get('paste-direct').onclick = () => {
+    document.querySelector('.landing-upload').open = true;
+    document.querySelector('.landing-paste').open = true;
+    get('discovery-resume-text').focus();
+  };
+  get('landing-jd').onclick = () => {
+    get('match-job').textContent = resumeId ? '使用当前简历匹配' : '选择简历并匹配';
+    get('paste-job').showModal();
+    get('landing-job').focus();
+  };
+  get('match-job').onclick = async () => {
+    const text = get('landing-job').value.trim();
+    if (!text) { get('landing-job').focus(); return; }
+    get('paste-job').close();
+    if (!resumeId) {
+      const picker = document.createElement('input');
+      picker.type = 'file';
+      picker.accept = '.txt,.md,.pdf';
+      picker.onchange = async () => {
+        if (picker.files[0] && await loadResume(signal=>uploadResumeFile(picker.files[0],signal),{kind:'personal'})) matchText(text);
+      };
+      picker.click();
+    } else {
+      openWorkspace();
+      matchText(text);
+    }
+  };
+  function matchText(text) {
+    expandSearch(true);
+    setMode('paste');
+    get('discovery-jd').value = text;
+    get('discovery-task-form').requestSubmit(get('discovery-submit'));
+  }
   const uploadButton = get('discovery-open-upload');
   const fileInput = get('discovery-resume');
   let pickingFromHero = false;
@@ -234,7 +355,7 @@
     if (!pickingFromHero) return;
     pickingFromHero = false;
     const file = fileInput.files[0];
-    if (file) loadResume(() => uploadResumeFile(file), {kind:'personal', trigger:uploadButton});
+    if (file) loadResume(signal => uploadResumeFile(file, signal), {kind:'personal', trigger:uploadButton});
   });
   get('discovery-show-example').onclick = event => {
     event.preventDefault();
@@ -269,6 +390,7 @@
   api('/health').then(info => {
     if (info.public) {
       document.body.classList.add('public-workbench');
+      get('visitor-note').textContent = ' · 访客数据可能在重启后清空';
       document.body.dataset.publicModel = info.model_mode;
       get('mode-badge').textContent = info.model_mode === 'mock' ? '公开演示' : '公开体验';
     } else {
@@ -327,21 +449,36 @@
   async function loadResume(task, {restoring = false, inline = false, kind = null, trigger, statusId} = {}) {
     if (resumeBusy) return false;
     const revision = ++resumeLoad;
+    const controller = new AbortController();
+    const progress = get('upload-progress');
+    const timer = setTimeout(() => controller.abort('timeout'), 30000);
+    get('cancel-upload').onclick = () => controller.abort('cancel');
+    progress.hidden = restoring;
     resumeBusy = true;
     trigger?.setAttribute('aria-busy','true');
     const profile = get(statusId || (kind === 'example' ? 'example-profile' : 'discovery-profile'));
     profile.classList.remove('error');
     profile.textContent = restoring ? (trigger ? '正在恢复简历…' : '') : '正在解析简历并生成职位词…';
-    const buttons = document.querySelectorAll('#discovery-resume-form button, #discovery-paste-form button, #discovery-resume-panel button, #discovery-use-example, #discovery-return, #discovery-open-upload');
+    const buttons = document.querySelectorAll('#upload-form button, #landing-jd, #discovery-resume-form button, #discovery-paste-form button, #discovery-resume-panel button, #discovery-use-example, #discovery-return, #discovery-open-upload');
     let resume;
     const submit = get('discovery-task-form').querySelector('[type=submit]');
     buttons.forEach(button => button.disabled = true);
     submit.disabled = true;
     try {
-      resume = await task();
-      const result = await api('/api/discovery/resumes/'+encodeURIComponent(resume.id)+'/terms');
-      if (revision !== resumeLoad) return false;
+      resume = await task(controller.signal);
+      const result = await api('/api/discovery/resumes/'+encodeURIComponent(resume.id)+'/terms', {signal:controller.signal});
+      clearTimeout(timer);
+      progress.hidden = true;
       if (result.resume_id !== resume.id || !result.resume_version) throw Error('无法确认简历版本，请重试。');
+      if (resume.staged) {
+        if (result.review.uncertain && !confirm('未识别出明确的教育、项目或工作经历，请确认这是简历。取消可重新选择。\n\n'+result.review.text.slice(0,220))) {
+          profile.textContent = '已取消使用，可重新选择简历。';
+          return false;
+        }
+        if (!inline) await post('/api/resumes/'+encodeURIComponent(resume.id)+'/select',{});
+      }
+      prepareReview(result.review);
+      if (revision !== resumeLoad) return false;
       const keepRanking = inline && Boolean(batch?.resume);
       const crossingExample = !keepRanking && resumeId && resumeId !== resume.id &&
         (resumeKind === 'example') !== (kind === 'example');
@@ -359,7 +496,9 @@
         get('offerdao-city').value = '';
       }
       resumeSearchTerms = result.suggestions.map(item=>item.term);
-      preferredSearchTerms = result.preferred_terms || [];
+      const primary = result.suggestions[0];
+      preferredSearchTerms = ['求职方向','简历抬头','工作经历','转行探索'].includes(primary?.kind)
+        ? [primary.term] : result.preferred_terms || [];
       if (crossingExample) {
         invalidateOffers();
         clearTimeout(pollTimer);
@@ -444,11 +583,12 @@
       if (!keepRanking && offerSource() && !taskId && !offerPage) showOfferSourceState();
       if (keepRanking) renderJobs();
       updateResumeStatus();
-      if (!restoring) openWorkspace(!inline, trigger);
+      if (!restoring && statusId !== 'materials-profile') openWorkspace(!inline, trigger);
       syncLandingActions();
       return true;
     } catch (e) {
       if (revision !== resumeLoad) return false;
+      if (controller.signal.aborted) e = Error(controller.signal.reason==='timeout' ? '简历解析超时，请重试或粘贴文本。' : '已取消，可重新上传。');
       profile.textContent = '';
       if (inline) {
         const message = get('discovery-inline-error');
@@ -472,6 +612,8 @@
       }
       return false;
     } finally {
+      clearTimeout(timer);
+      progress.hidden = true;
       trigger?.removeAttribute('aria-busy');
       if (revision === resumeLoad) {
         resumeBusy = false;
@@ -481,24 +623,36 @@
     }
   }
 
-  get('upload-form').addEventListener('resume-uploaded', event => {
-    loadResume(() => event.detail, {restoring:true, kind:'personal'});
-  });
+  get('upload-form').onsubmit = async event => {
+    event.preventDefault();
+    const file = get('resume-file').files[0];
+    if (!file) return;
+    const saved = await loadResume(signal => uploadResumeFile(file,signal), {
+      kind:'personal', inline:false, statusId:'materials-profile', trigger:event.submitter,
+    });
+    if (saved) {
+      notice('简历已更新，可在岗位发现中检查简历。');
+      await refresh();
+    }
+  };
 
   get('discovery-resume-form').onsubmit = event => {
     event.preventDefault();
     const file = get('discovery-resume').files[0];
     if (!file) return;
-    loadResume(() => uploadResumeFile(file),{kind:'personal', trigger:event.submitter, statusId:'manual-resume-profile'});
+    loadResume(signal => uploadResumeFile(file, signal),{kind:'personal', trigger:event.submitter, statusId:'manual-resume-profile'});
   };
   get('discovery-paste-form').onsubmit = event => {
     event.preventDefault();
-    loadResume(() => post('/api/discovery/resume-text',{text:get('discovery-resume-text').value}),{kind:'personal', trigger:event.submitter, statusId:'manual-resume-profile'});
+    loadResume(signal => uploadResumeFile(new File([get('discovery-resume-text').value],'粘贴的简历.txt'), signal),{kind:'personal', trigger:event.submitter, statusId:'manual-resume-profile'});
   };
-  function uploadResumeFile(file, endpoint = '/api/resumes') {
+  async function uploadResumeFile(file, signal) {
+    if (!file.size) throw Error('文件为空，请重新选择简历。');
+    if (file.size > 5*1024*1024) throw Error('文件超过 5 MiB，请压缩或粘贴简历文本。');
+    if (!/\.(pdf|txt|md)$/i.test(file.name)) throw Error('格式不支持，请转换为文字版 PDF、TXT 或 Markdown。');
     const form = new FormData();
     form.append('file', file);
-    return api(endpoint, {method:'POST', body:form});
+    return {...await api('/api/discovery/resumes', {method:'POST', body:form, signal}), staged:true};
   }
 
   function setResumeFilename(details, name) {
@@ -558,7 +712,7 @@
     trigger.disabled = true;
     get('discovery-inline-error').hidden = true;
     try {
-      if (await loadResume(() => uploadResumeFile(file, '/api/discovery/resumes'), {inline:true, kind:'personal'})) {
+      if (await loadResume(signal => uploadResumeFile(file, signal), {inline:true, kind:'personal'})) {
         trigger.disabled = false;
         toggleResumePanel(false);
       }
@@ -970,13 +1124,15 @@
       return;
     }
     const strip = el('div',undefined,'match-strip');
-    strip.append(el('span','本轮档位 '+analysis.grade+' · 证据分 '+analysis.match_score+'/100',
-      'grade grade-'+analysis.rank));
+    strip.append(gradeBadge('span',analysis.rank,'本轮档位 '+analysis.grade+' · 证据分 '+analysis.match_score+'/100'));
     const unknown = analysis.conditions.filter(item => item.status === '待确认').length;
     const conflicts = analysis.conditions.filter(item => item.status === '冲突').length;
     if (unknown || conflicts) strip.append(el('span',[unknown && '待核对 '+unknown+' 项',
       conflicts && '冲突 '+conflicts+' 项'].filter(Boolean).join(' · '),'condition-count'));
+    const mode = {model_with_rules:'模型提取 + 规则评分',local_rules:'本地规则分析',local_fallback:'模型不可用 · 本地规则分析'};
+    strip.append(el('small',mode[analysis.evaluation_mode] || '规则评分'));
     detail.append(strip,el('p',analysis.reason));
+    if (analysis.score_basis) detail.append(el('p',analysis.score_basis,'muted'));
     const notes = compact ? el('details',undefined,'offer-match-details') : detail;
     if (compact) {
       const highlights = [
@@ -992,7 +1148,7 @@
       detail.append(notes);
     }
     const groups = [
-      ['硬条件核对', analysis.conditions.map(item=>item.name+' · '+item.status+(item.evidence?' · '+item.evidence:''))],
+      ['个人条件自查', analysis.conditions.map(item=>item.name+' · '+(item.name==='正式经验' && item.evidence ? '请核对本人年限' : item.status)+(item.evidence?' · '+item.evidence:''))],
       ['最相关简历证据', analysis.evidence.map(item=>'第 '+item.line+' 行 · '+item.quote)],
       ['关键缺口', analysis.gaps],
       ['岗位核心职责', analysis.duties],
@@ -1555,12 +1711,15 @@
       const card = el('button',undefined,'discovery-job');
       card.setAttribute('aria-pressed', String(job === active));
       card.type = 'button';
-      const label = el('span',job.analysis?.grade || (job.error?'分析失败':'待匹配'),'grade grade-'+(job.analysis?.rank ?? 'none'));
+      const rank = job.analysis?.rank ?? 'none';
+      card.dataset.rank = rank;
+      const label = gradeBadge('span',rank,job.analysis?.grade || (job.error?'分析失败':'待匹配'));
       const heading = el('span',undefined,'discovery-job-heading');
       heading.append(el('strong',job.title || '未提供岗位名'),label);
       card.append(heading,
         el('span',[job.company,job.city || (job.remote ? '远程' : null),mixedSources ? platformNames[job.source] : null].filter(Boolean).join(' · '),'muted'),
         el('span',job.analysis?.reason || job.error || (offerPreview && !resumeId ? '添加简历后可匹配' : '等待分析'),'discovery-job-reason'));
+      if (job.analysis && !desktop.matches) card.append(el('span','查看证据 →','muted'));
       card.onclick = () => {
         area.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed','false');
         card.setAttribute('aria-pressed','true');
@@ -1652,7 +1811,7 @@
     const filters = get('discovery-grade-distribution');
     filters.replaceChildren(...[{grade:'', count:jobs.length}, ...distribution].map(({grade,count},index) => {
       const item = el('li');
-      const button = el('button', (grade || '全部')+' '+count, 'grade grade-'+(index-1));
+      const button = gradeBadge('button',index-1,grade || '全部',count);
       button.type = 'button';
       button.value = grade;
       button.onclick = () => {
@@ -1732,7 +1891,7 @@
     get('discovery-detail').hidden = true;
     get('discovery-overview').textContent = '';
     get('discovery-grade-note').textContent = '';
-    get('discovery-grade-distribution').replaceChildren(...gradeNames.map((grade,index) => el('li',grade+' 0','grade grade-'+index)));
+    get('discovery-grade-distribution').replaceChildren(...gradeNames.map((grade,index) => gradeBadge('li',index,grade,0)));
     get('discovery-queries').textContent = '';
     get('discovery-attribution').hidden = true;
     for (const id of ['discovery-filters','discovery-export','discovery-retry']) get(id).hidden = true;

@@ -3,15 +3,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Echo Careers · 实习与岗位工作台</title>
+  <title>Echo Careers · AI 求职助手 | 岗位搜索与简历匹配</title>
+  <meta name="description" content="搜索国内 AI 岗位与远程工作，逐项核对简历证据和技能缺口，修改简历并跟进申请。Echo Careers — AI Job Search & Resume Matcher.">
   <link rel="icon" type="image/png" href="/static/echo-logo-small.png">
   <script src="/static/theme.js?v=1"></script>
   <link rel="preload" href="/static/quicksand-latin-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/geist-pixel-circle.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/style.css?v=43">
-  <script defer src="/static/app.js?v=8"></script>
+  <link rel="stylesheet" href="/static/style.css?v=45">
+  <script defer src="/static/app.js?v=9"></script>
   <script defer src="/static/filter-picker.js?v=1"></script>
-  <script defer src="/static/discovery.js?v=39"></script>
+  <script defer src="/static/discovery.js?v=41"></script>
   <script defer src="/static/discovery-layout.js?v=1"></script>
   <script defer src="/static/hero-terrain.js?v=12"></script>
 </head>
@@ -47,8 +48,10 @@
             <p class="landing-intro">从简历出发，找到值得投递的岗位。</p>
             <div class="landing-actions">
               <button type="button" id="discovery-open-upload" class="landing-primary"><span class="landing-upload-icon" aria-hidden="true">↑</span>上传简历</button>
+              <button type="button" id="landing-jd" class="secondary">粘贴岗位描述</button>
               <button type="button" id="discovery-return" class="secondary" hidden>继续上次简历</button>
             </div>
+            <small class="upload-help">文字版 PDF、TXT、MD · 最大 5 MiB / 4 万字符 · <button class="text-button" id="paste-direct">粘贴简历</button><span id="visitor-note"></span></small>
             <p id="discovery-profile" role="status"></p>
           </div>
           <a class="landing-sample-link" id="discovery-show-example" href="#sample-title">查看示例 <span aria-hidden="true">↓</span></a>
@@ -71,7 +74,7 @@
               <div class="sample-match">
                 <div class="discovery-job-heading">
                   <strong id="sample-role">Agent 开发实习生</strong>
-                  <span class="grade grade-0">夯</span>
+                  <span class="grade grade-0">高度匹配</span>
                 </div>
                 <p class="sample-meta">演示企业01（虚构） · 上海 · 实习</p>
                 <dl class="sample-evaluation">
@@ -90,7 +93,7 @@
             <form id="discovery-resume-form">
               <div id="resume-drop-zone" class="resume-drop-zone">
                 <label for="discovery-resume">选择文件或拖放简历</label>
-                <p id="resume-file-hint" class="muted">支持文字版 PDF、TXT、Markdown</p>
+                <p id="resume-file-hint" class="muted">支持文字版 PDF（最多 50 页）、TXT、Markdown，最大 5 MiB / 4 万字符</p>
                 <input id="discovery-resume" type="file" accept=".pdf,.txt,.md" aria-describedby="resume-file-hint" required>
               </div>
               <button type="submit">上传并生成搜索词</button>
@@ -121,6 +124,7 @@
           </div>
           <article id="discovery-settings" hidden aria-labelledby="discovery-settings-title">
             <button type="button" id="discovery-back" class="text-button"><span aria-hidden="true">←</span> 返回首页</button>
+            <button type="button" class="text-button" id="check-resume" hidden>检查简历</button>
             <details id="discovery-evidence" hidden><summary>简历摘要和证据</summary><div id="discovery-summary"></div></details>
             <form id="discovery-task-form">
               <h2 id="discovery-settings-title" tabindex="-1">搜索条件</h2>
@@ -322,7 +326,7 @@
       <article><h2>草稿与消息</h2><div id="conversation-detail"></div><div id="outbox"></div><div id="demo-controls" hidden><p class="demo-label">以下只用于演示，不是真实招聘消息</p><div class="actions"><button id="demo-question" class="secondary">模拟普通问题</button><button id="demo-invite" class="secondary">模拟面试邀约</button></div><details><summary>输入其他演示问题</summary><textarea id="incoming" rows="2" placeholder="有没有接触过RAG？"></textarea><button id="receive" class="secondary">模拟收到消息</button></details></div></article></div>
       <article><h2>需要你接手</h2><div id="notifications"></div></article>
     </section>
-    <section id="materials" class="tab"><div class="page-heading"><h1>我的资料</h1><p>设置一次，后续匹配和回复都使用当前版本。</p></div><div class="two-col"><article><h2>简历</h2><button type="button" class="text-button" id="discovery-browse">先浏览 Offer岛岗位 <span aria-hidden="true">→</span></button><form id="upload-form"><label>上传简历<input id="resume-file" type="file" accept=".txt,.md,.pdf" required></label><p class="muted">支持文字版PDF、TXT和Markdown；保留原文和历史版本。</p><button>保存并使用这份简历</button></form><div id="resumes"></div><details><summary>查看当前简历</summary><pre id="resume-preview">加载中…</pre></details></article><article><h2>求职偏好</h2><form id="preferences-form"><label>城市<textarea id="cities" rows="2" required></textarea></label><label>岗位关键词<textarea id="keywords" rows="2" required></textarea></label><label class="check"><input id="remote" type="checkbox">接受远程，优先线下</label><details><summary>薪资参考</summary><div class="two-col"><label>日薪最低<input id="daily-min" type="number" min="0" required></label><label>日薪最高<input id="daily-max" type="number" min="0" required></label><label>月薪最低<input id="monthly-min" type="number" min="0" required></label><label>月薪最高<input id="monthly-max" type="number" min="0" required></label></div><p class="muted">日薪和月薪分别参考，可以沟通。到岗、出勤和实习期限由你确认。</p></details><button>保存偏好</button></form></article></div></section>
+    <section id="materials" class="tab"><div class="page-heading"><h1>我的资料</h1><p>设置一次，后续匹配和回复都使用当前版本。</p></div><div class="two-col"><article><h2>简历</h2><button type="button" class="text-button" id="discovery-browse">先浏览 Offer岛岗位 <span aria-hidden="true">→</span></button><form id="upload-form"><label>上传简历<input id="resume-file" type="file" accept=".txt,.md,.pdf" required></label><p class="muted">支持文字版PDF、TXT和Markdown；保留原文和历史版本。</p><button>保存并使用这份简历</button></form><p id="materials-profile" role="status"></p><div id="resumes"></div><details><summary>查看当前简历</summary><pre id="resume-preview">加载中…</pre></details></article><article><h2>求职偏好</h2><form id="preferences-form"><label>城市<textarea id="cities" rows="2" required></textarea></label><label>岗位关键词<textarea id="keywords" rows="2" required></textarea></label><label class="check"><input id="remote" type="checkbox">接受远程，优先线下</label><details><summary>薪资参考</summary><div class="two-col"><label>日薪最低<input id="daily-min" type="number" min="0" required></label><label>日薪最高<input id="daily-max" type="number" min="0" required></label><label>月薪最低<input id="monthly-min" type="number" min="0" required></label><label>月薪最高<input id="monthly-max" type="number" min="0" required></label></div><p class="muted">日薪和月薪分别参考，可以沟通。到岗、出勤和实习期限由你确认。</p></details><button>保存偏好</button></form></article></div></section>
 
   </main>
   <footer><strong class="maker">Made by Echo Yu</strong><span id="system-summary"></span><details class="advanced"><summary>运行设置</summary>
@@ -332,4 +336,16 @@
     <button id="rebuild" class="secondary">重建资料索引</button>
     <a href="/docs" target="_blank" rel="noreferrer">API 文档</a>
   </details></footer>
-</div></body></html>
+</div>  <dialog id="resume-review">
+    <form method="dialog"><button class="secondary">关闭</button></form>
+    <h2>检查简历</h2><div id="review-body"></div>
+  </dialog>
+  <dialog id="paste-job">
+    <form method="dialog"><button class="secondary">关闭</button></form>
+    <h2>粘贴岗位描述</h2>
+    <textarea id="landing-job" rows="7" maxlength="18000" placeholder="粘贴职位名称、工作职责和任职要求"></textarea>
+    <button id="match-job">选择简历并匹配</button>
+  </dialog>
+  <div id="upload-progress" hidden role="status">正在读取简历… <button class="secondary" id="cancel-upload">取消</button></div>
+  <pre id="print-resume" hidden></pre>
+</body></html>

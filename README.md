@@ -1,6 +1,19 @@
-# Echo Careers
+# Echo Careers · AI Job Search & Resume Matcher
 
-Echo Careers 是一个简历驱动的岗位发现工作台。用户可以上传简历或选用公开样例，配置职位词和硬条件，查看岗位原文、证据分和关键缺口。常规搜索使用 Himalayas 的公开岗位 API。岗位 Agent 可以在受限预算内继续搜索、核对 JD、检索简历证据、询问缺失条件和生成推荐。招聘方联系与投递由用户自行进行。
+**Search jobs, check the evidence behind each match, and track applications.** Echo Careers compares your resume with job descriptions, shows which requirements your experience supports, and flags gaps before you apply.
+
+[在线体验 · Live demo](https://echo-careers.onrender.com/) · [本地启动](#本地启动) · [Agent 评测](docs/agent-evaluation.md)
+
+## 从一份简历开始找工作
+
+上传文字版 PDF、TXT 或 Markdown 简历，或直接使用示例简历。首次体验建议使用示例或脱敏文本。
+
+1. **搜索岗位**　用 Offer 岛找国内 AI 岗位，用 Himalayas 找远程工作，也可以直接粘贴岗位描述。
+2. **核对匹配依据**　点开岗位，对照简历原文查看职责、技能缺口和待确认条件。五档匹配等级用于筛选，证据分不代表录用概率。
+3. **修改简历**　检查日期倒置、全职经历重叠和空泛描述。逐条编辑建议，下载 TXT 或通过浏览器打印保存 PDF。
+4. **跟进申请**　按岗位准备 HR 沟通草稿，记录投递进度。邮件和申请由你确认并自行发送。
+
+岗位 Agent 可在预算内继续检索和核对 JD。默认配置可用本地规则进行匹配，模型能力取决于部署配置。第三方岗位来源的可用性和实时结果可能变化。
 
 ## 本地启动
 

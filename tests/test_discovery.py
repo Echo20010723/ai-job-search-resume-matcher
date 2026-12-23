@@ -459,3 +459,44 @@ def test_reanalysis_keeps_candidates_offline_and_original_batch(discovery_client
         assert new_job[key] == old_job[key]
     assert new_job['analysis']['match_score'] < old_job['analysis']['match_score']
     assert client.get(f"/api/discovery/tasks/{old_batch['id']}").json() == old_batch
+
+
+@pytest.mark.parametrize('text,first', [
+    ('姓名 | Python 后端工程师 | 上海\n项目经历：开发 RAG 知识库', 'Python 后端工程师'),
+    ('姓名 | 市场专员 | 杭州', '市场专员'),
+    ('姓名 会计 上海', '会计'),
+    ('姓名 | 应届生 求职方向 人力资源助理 | 南京', '人力资源助理'),
+    ('姓名 | 视觉设计师 | 深圳\n项目：设计品牌包装并交付电商团队', '视觉设计师'),
+    ('Name | Supply Chain Analyst | Sydney', 'Supply Chain Analyst'),
+])
+def test_role_before_project(discovery_client, text, first):
+    rid = discovery_client.post('/api/discovery/resume-text', json={'text':text}).json()['id']
+    terms = discovery_client.get(f'/api/discovery/resumes/{rid}/terms').json()['suggestions']
+    assert terms[0]['term'] == first
+    assert not any('电商运营' in item['term'] for item in terms)
+
+
+def test_review_and_full_time_questions(discovery_client):
+    client = discovery_client
+    rid = client.post('/api/discovery/resume-text', json={'text':(
+        '工作经历 2024.06 - 2023.01 会计\n负责很多工作，表现优秀。\n'
+        '2022.01-2024.12 全职 会计\n2023.03-2025.05 全职 出纳'
+    )}).json()['id']
+    review = client.get(f'/api/discovery/resumes/{rid}/terms').json()['review']
+    assert {issue['kind'] for issue in review['issues']} == {
+        '日期倒置','全职经历重叠','表述空泛','成果缺少量化依据'}
+    assert all(review['text'].splitlines()[i['line']-1] == i['original'] for i in review['issues'])
+    questions = []
+    for jd in ('财务会计 上海 全职 需要三年以上会计经验，熟练使用 Excel',
+               'Python 后端 全职 负责接口，要求 Kubernetes 生产环境运维'):
+        response = start(client,rid,mode='paste',jobs=[{'title':'手动粘贴的岗位','jd':jd}])
+        job = result(client,response.json()['id'])['jobs'][0]
+        analysis = job['analysis']
+        questions.append(analysis['questions'])
+        assert all('实习' not in q and '年限' not in q for q in analysis['questions'])
+        if 'Kubernetes' in jd:
+            assert 'Kubernetes' in analysis['gaps']
+        state = client.get('/api/state').json()
+        saved = next(row for row in state['jobs'] if row['id']==job['local_job_id'])
+        assert saved['discovery_match']['score']==analysis['match_score']
+    assert questions[0] != questions[1]

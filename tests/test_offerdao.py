@@ -180,7 +180,7 @@ def test_offerdao_batched_children_and_contact_scope(tmp_path, monkeypatch):
         checks = {row['name']:row for row in research['analysis']['conditions']}
         assert checks['学历']['status'] == '冲突' and '仅限博士生' in checks['学历']['evidence']
         assert checks['每周出勤']['status'] == '待确认' and '4 天' in checks['每周出勤']['evidence']
-        assert research['analysis']['grade'] == '拉完了'
+        assert research['analysis']['grade'] == '条件不符'
         draft = client.post('/api/discovery/drafts', json={
             'resume_id':rid, 'application_job':research, 'available_from':'2026-12-01',
         }).json()

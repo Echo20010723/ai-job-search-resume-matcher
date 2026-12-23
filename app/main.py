@@ -1,3 +1,4 @@
+from .store import now
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -141,7 +142,19 @@ def create_app(settings=None, *, _public_scope=False, _offerdao=None, _workers_d
                 'runtime_revision':revision,'offerdao_ready':offerdao.ready,'draft_usage':workers_drafts.usage(),
                 'agent_provider':agent.model_provider(), **local_identity}
     @app.get('/api/state')
-    def state(): return service.snapshot()
+    def state():
+        snapshot = service.snapshot()
+        matches = service.store.all("""
+            SELECT i.job_id, json_extract(i.result,'$.match_score') AS score,
+                   b.created_at AS started, json_extract(b.request,'$.resume_id') AS resume_id
+            FROM discovery_items i JOIN discovery_batches b ON b.id=i.batch_id
+            WHERE i.result IS NOT NULL ORDER BY b.created_at, b.rowid
+        """)
+        latest = {item['job_id']:item for item in matches}
+        for job in snapshot['jobs']:
+            job['discovery_match'] = latest.get(job['id'])
+        snapshot['synced_at'] = now()
+        return snapshot
     @app.get('/api/resumes/{rid}')
     def resume(rid:str):
         row=service.store.one('SELECT id,name,version,text,chunks,created FROM resumes WHERE id=?',(rid,))

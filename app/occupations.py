@@ -161,7 +161,8 @@ def directions(index, path=None):
             if row['category'] in {'求职方向','教育','认证','技能'} or INTEREST.search(quote):
                 continue
             work = row['category'] in EXPERIENCE or ACTION.search(quote)
-            if work and role_evidence(role, quote):
+            duties = re.sub(r'(?:交付给?|与|为|配合|协助|对接)\s*[\w]{0,8}团队', '', quote)
+            if work and role_evidence(role, duties):
                 hits = _hits(role, quote) or 1
                 scores.append((hits*3+(2 if row['category'] in EXPERIENCE else 0),row))
         if scores:

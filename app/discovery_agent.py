@@ -396,7 +396,7 @@ class DiscoveryAgent:
             if status == '待确认':
                 analysis['questions'].append('请向 HR 核对'+name+'条件。')
         if any(item['status'] == '冲突' for item in analysis['conditions']):
-            analysis.update(rank=4,grade='拉完了',reason='与已明确的岗位硬条件冲突',recommendation='优先看其他岗位')
+            analysis.update(rank=4,grade='条件不符',reason='与已明确的岗位硬条件冲突',recommendation='优先看其他岗位')
         return {'analysis':analysis, 'eligibility':verdict.model_dump()}
 
     @staticmethod

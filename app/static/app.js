@@ -83,7 +83,8 @@ function isDemoJob(row){return (jobData(row).title||'').startsWith('界面验收
 function matchingDetails(result,key){const d=details('查看匹配依据',key),info=result.score_detail;d.append(el('p',result.provider.simulated?'演示模型分析，仅供流程体验。':'根据当前简历分析。'));
  for(const x of [...info.skill_evidence,...info.project_evidence]){const n=el('div',undefined,'evidence');n.append(el('p',x.requirement+' · '+({demonstrated:'有材料支持',partial:'部分支持',not_evidenced:'简历未体现'}[x.status])),el('p',x.evidence||'需要补充事实依据。','muted'));d.append(n);}
  for(const x of info.eligibility_checks.filter(x=>x.status!=='met'))d.append(el('p','待核对：'+x.condition));return d;}
-function jobCard(row){const p=jobData(row),a=row.analysis?JSON.parse(row.analysis):null,n=el('div',undefined,'row'),h=el('div',undefined,'job-heading');h.append(el('h3',p.title||'导入的岗位'),el('span',a?Math.round(a.match_score*100)+'/100':'处理中','score'));n.append(h,el('p',[p.company,p.location,p.salary].filter(Boolean).join(' · '),'muted'));if(isDemoJob(row))n.append(el('span','演示岗位','pill demo'));if(a){n.append(el('span',a.score_detail.recommendation,'pill'),matchingDetails(a,'match-'+row.id));}return n;}
+function jobCard(row){const p=jobData(row),a=row.analysis?JSON.parse(row.analysis):null,n=el('div',undefined,'row'),h=el('div',undefined,'job-heading');h.append(el('h3',p.title||'导入的岗位'),el('span',row.discovery_match ? '匹配已完成 · '+row.discovery_match.score+'/100'+(row.discovery_match.resume_id===state.current_resume?'':' · 其他简历') :
+ a ? Math.round(a.match_score*100)+'/100' : '尚未匹配','score'));n.append(h,el('p',[p.company,p.location,p.salary].filter(Boolean).join(' · '),'muted'));if(isDemoJob(row))n.append(el('span','演示岗位','pill demo'));if(a){n.append(el('span',a.score_detail.recommendation,'pill'),matchingDetails(a,'match-'+row.id));}return n;}
 async function showConversation(cid){selected=cid;const data=await api('/api/conversations/'+cid);if(selected!==cid)return;$('conversation-detail').replaceChildren();for(const m of data.messages.slice(-3))$('conversation-detail').append(el('div',m.text,'message incoming'));renderOutbox();$('demo-controls').hidden=data.conversation.channel!=='mock';}
 function renderOutbox(){const rows=state.outbox.filter(x=>x.conversation_id===selected);list('outbox',rows.slice(0,3),x=>{const n=el('div',undefined,'message');n.append(el('small',statusNames[x.status]||x.status),el('div',x.text));if(['draft','blocked'].includes(x.status))n.append(action('复制草稿',async()=>{await navigator.clipboard.writeText(x.text);notice('已复制草稿。');},'text-button'));const c=state.conversations.find(c=>c.id===x.conversation_id);if(c?.channel==='mock')n.append(el('span','演示内容','pill demo'));if(x.status==='unknown')n.append(action('核实发送结果',()=>api('/api/outbox/'+x.id+'/reconcile','POST')));return n;},selected?'暂无待处理内容':'选择一个会话查看草稿');}
 async function refresh(initial=false){if(refreshing)return;refreshing=true;const opened=[...document.querySelectorAll('details[open][data-key]')].map(n=>n.dataset.key);try{
@@ -93,7 +94,8 @@ async function refresh(initial=false){if(refreshing)return;refreshing=true;const
  $('mode-badge').textContent = document.body.classList.contains('public-workbench')
    ? (document.body.dataset.publicModel === 'mock' ? '公开演示' : '公开体验')
    : isDemo ? '模拟演示' : '本机工作台';
- $('task-state').textContent = isPaused ? '岗位分析已暂停' : '已开启自动分析';
+ $('task-state').textContent = !state.automatic_pipeline ? '跟进采用手动更新，可点击「更新跟进」' :
+   isPaused ? '跟进分析已暂停 · '+(state.notifications.find(item=>!item.conversation_id)?.reason || '尚未启动')+'，点击下方按钮继续' : '已开启自动分析';
  $('start').textContent = isDemo ? '返回本机队列' : '开始处理';
  $('pause').disabled = isPaused;
  const jobs = state.jobs.filter(row => !isDemoJob(row));
@@ -102,7 +104,7 @@ async function refresh(initial=false){if(refreshing)return;refreshing=true;const
  const activeEntries = state.applications.filter(entry => entry.status !== 'closed');
  const counts = [
   ['待复核', jobs.filter(row => (applications.get(row.id)?.status ?? 'review') === 'review').length],
-  ['已分析', jobs.filter(row => row.analysis).length],
+  ['已分析', jobs.filter(row => row.analysis || row.discovery_match).length],
   ['今日到期或逾期', activeEntries.filter(entry => entry.due_on && entry.due_on <= today).length],
  ];
  $('metrics').replaceChildren(...counts.map(([name, count]) => {
@@ -120,7 +122,8 @@ async function refresh(initial=false){if(refreshing)return;refreshing=true;const
  if(currentResume!==state.current_resume){currentResume=state.current_resume;$('resume-preview').textContent=(await api('/api/resumes/'+currentResume)).text;}
  if(initial){const p=state.preferences;$('cities').value=p.cities.join('，');$('keywords').value=p.keywords.join('，');$('remote').checked=p.remote_acceptable;$('daily-min').value=p.salary_daily[0];$('daily-max').value=p.salary_daily[1];$('monthly-min').value=p.salary_monthly[0];$('monthly-max').value=p.salary_monthly[1];}
  renderApplications();
- $('system-summary').textContent = state.model_mode === 'mock' ? '本机规则分析（Mock）' : '已配置在线模型';
+ $('system-summary').textContent = state.model_mode === 'mock' ? '本地规则分析' : '已配置在线模型';
+ $('system-summary').textContent += ' · 同步于 '+new Date(state.synced_at).toLocaleTimeString('zh-CN');
  for(const key of opened)document.querySelectorAll('details[data-key]').forEach(n=>{if(n.dataset.key===key)n.open=true;});
  initialized=true;
  }finally{refreshing=false;}}
@@ -130,7 +133,6 @@ $('start').onclick=()=>run(async()=>{
 },$('start'));
 $('pause').onclick=()=>run(()=>api('/api/task','POST',{action:'pause'}),$('pause'));
 $('demo').onclick=()=>run(async()=>{await api('/api/assistant/demo','POST');selected=null;tab('assistant');notice('模拟演示已启动。');},$('demo'));
-$('upload-form').onsubmit=e=>{e.preventDefault();run(async()=>{const f=new FormData();f.append('file',$('resume-file').files[0]);const {id,name}=await api('/api/resumes','POST',f);$('upload-form').dispatchEvent(new CustomEvent('resume-uploaded',{detail:{id,name}}));notice('简历已更新，后续分析和回复会使用这份资料。');});};
 $('preferences-form').onsubmit=e=>{e.preventDefault();const split=x=>x.split(/[,，\n]/).map(x=>x.trim()).filter(Boolean);run(async()=>{await api('/api/preferences','PUT',{cities:split($('cities').value),keywords:split($('keywords').value),remote_acceptable:$('remote').checked,salary_daily:[+$('daily-min').value,+$('daily-max').value],salary_monthly:[+$('monthly-min').value,+$('monthly-max').value]});notice('偏好已保存。');});};
 $('job-form').onsubmit=e=>{e.preventDefault();run(async()=>{await api('/api/jobs/import','POST',{jobs:[{title:$('job-title').value||null,location:$('job-city').value||null,company:$('job-company').value||null,source_url:$('job-url').value||null,raw_jd:$('job-jd').value,source:'manual'}]});notice(state.task==='paused'?'岗位已保存，点击开始后自动匹配。':'岗位已加入自动处理，无需再点匹配或创建会话。');});};
 $('jobs-file').onchange=()=>run(async()=>{
