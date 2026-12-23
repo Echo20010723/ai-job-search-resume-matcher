@@ -72,6 +72,7 @@
     const input = el('input');
     input.value = term;
     input.maxLength = 48;
+    input.placeholder = '输入职位关键词';
     input.setAttribute('aria-label', '职位搜索词');
     const remove = el('button', undefined, 'secondary term-remove');
     const icon = el('span', '×', 'term-remove-icon');
@@ -248,7 +249,7 @@
     const button = get('check-resume');
     button.hidden = !review;
     if (!review) return;
-    button.textContent = '检查简历 · '+review.total+' 条提示';
+    button.textContent = review.total ? '检查简历（'+review.total+'）' : '检查简历';
     const body = get('review-body');
     body.replaceChildren(el('p', review.total ? '核对后逐条采纳，方括号内容需替换为真实信息。原简历保留。' : '基础检查未发现明显问题，请自行核实日期与成果。'));
     if (review.total > review.issues.length) body.append(el('p','优先展示前 '+review.issues.length+' 条，请修改后重新检查。'));
@@ -406,7 +407,7 @@
       onlineOption.textContent = 'Himalayas 在线岗位 · 规则决策';
     }
     banner.hidden = !info.public;
-    banner.textContent = info.public ? '公开体验 · 访客数据独立，重启后可能清空。' : '';
+    banner.textContent = info.public ? '临时会话，重要结果请导出。' : '';
   }).catch(() => {});
 
   get('discovery-back').onclick = () => {
@@ -553,18 +554,12 @@
         if (!manualOfferType) get('offerdao-type').value = '';
         get('discovery-mode').value = ['import','paste'].includes(saved.mode) ? 'online' : saved.mode;
       }
-      const roles = get('occupation-directions');
-      roles.replaceChildren(...result.suggestions.map(item=>el('li', [item.kind, item.term,
-        '第 '+item.line+' 行 · '+item.quote, ...(item.needs || []),
-        ...(item.references || []).map(ref=>'模板 '+ref.id+' '+ref.title)].filter(Boolean).join(' · '))));
-      get('occupation-suggestions').hidden = !roles.childElementCount;
       get('discovery-settings').hidden = false;
       profile.textContent = '';
-      get('discovery-terms-hint').textContent = result.needs_input ? '简历证据不足以生成三个职位词，可编辑或补填。' : '可调整建议，去重后最多五个。';
       const summary = get('discovery-summary');
       summary.replaceChildren();
       const suggestions = el('ul');
-      for(const item of result.suggestions) suggestions.append(el('li', item.term+' · 第 '+item.line+' 行 · '+item.quote));
+      for(const item of result.suggestions) suggestions.append(el('li', [item.term, '第 '+item.line+' 行 · '+item.quote, ...(item.needs || [])].join(' · ')));
       if(suggestions.childElementCount) summary.append(el('h3','职位词依据'),suggestions);
       for(const [category, items] of Object.entries(result.summary)){
         if (!items.length) continue;
@@ -804,17 +799,20 @@
     get('discovery-source-static').hidden = online;
     get('offerdao-fields').hidden = !offer;
     get('offerdao-query').required = offer;
-    get('discovery-remote-terms').hidden = offer;
+    get('discovery-remote-terms').hidden = offer || mode === 'paste';
+    get('discovery-paste-jd').hidden = !online;
+    get('discovery-country').disabled = !online || offer;
+    get('offerdao-query').disabled = !offer;
     if (offer) recommendOfferQuery();
     get('discovery-file-field').hidden = mode !== 'import';
     get('discovery-job-file').required = mode === 'import';
     get('discovery-jd-field').hidden = mode !== 'paste';
     get('discovery-jd').required = mode === 'paste';
     get('discovery-limit').disabled = mode === 'paste' || offer;
-    get('discovery-limit-field').hidden = offer;
+    get('discovery-limit-field').hidden = offer || mode === 'paste';
     get('discovery-online').hidden = online;
     get('discovery-source-label').textContent = online ? 'Himalayas · 远程' : mode === 'import' ? '本地文件' : mode === 'paste' ? '手动粘贴' : '脱敏演示';
-    get('discovery-city-field').hidden = online;
+    get('discovery-city-field').hidden = online || mode === 'paste';
     get('discovery-country-field').hidden = !online || offer;
     get('discovery-type-field').hidden = !online || offer;
     get('discovery-submit').textContent = {
@@ -823,11 +821,11 @@
     get('discovery-mode-note').textContent = offer
       ? (offerSupported === false ? '当前运行的后端缺少 Offer岛接口，请重启工作台。'
         : offerReady === false ? 'Offer岛尚未配置个人 API Key，可切换来源或粘贴 JD。'
-        : resumeId ? '搜索已审核岗位，并自动匹配本页岗位。' : '可先浏览岗位，添加简历后自动匹配本页。')
+        : resumeId ? '' : '添加简历可自动匹配。')
       : online
-      ? '搜索 Himalayas 公开远程岗位。国家/地区用于筛选允许远程工作的范围。'
+      ? ''
       : mode === 'import' ? '读取你选择的本地文件，按职位词筛选。'
-      : mode === 'paste' ? '使用当前简历和粘贴的正文分析单个岗位。' : '使用内置虚构岗位。';
+      : mode === 'paste' ? '' : '使用内置虚构岗位。';
     for (const id of ['discovery-platform', 'offerdao-type', 'discovery-job-type']) {
       get(id).dispatchEvent(new Event('picker-sync'));
     }
@@ -1061,11 +1059,9 @@
     heading.append(el('h3',job.title || '未提供岗位名'));
     const analysis = job.analysis;
     const compact = job.source === 'offerdao';
-    const origin = platformNames[job.source];
     const metadata = el('div', undefined, 'discovery-job-meta muted');
     const metaValues = [job.company, compact ? null : job.team, job.city, job.employment_type, job.salary_raw,
-      !compact && job.published_at && '发布于 '+job.published_at, origin && '来源 · '+origin,
-      job.detail_status === 'detail' ? (!compact && '已读取详情') : '仅列表 · 完整 JD 待核对'];
+      !compact && job.published_at && '发布于 '+job.published_at, job.detail_status !== 'detail' && '仅有岗位摘要'];
     for (const value of metaValues.filter(Boolean)) {
       metadata.append(el('span', value));
     }
@@ -1098,13 +1094,11 @@
       detailMotion = root.animate([{opacity:.68,transform:'translateY(3px)'},{opacity:1,transform:'none'}],
         {duration:150,easing:'ease-out'});
     }
-    if (job.retrieved_by?.length) detail.append(el('p','来源检索词 · '+job.retrieved_by.join('、'),'muted'));
-    if (!compact && job.lexical_matches?.length) detail.append(el('p','标题或 JD 文本命中 · '+job.lexical_matches.join('、'),'muted'));
     if (job.remote) {
       const locations = job.location_restrictions || [];
       const timezones = job.timezone_restrictions || [];
       const restrictions = el('div', undefined, 'discovery-job-meta discovery-remote');
-      restrictions.append(el('span',locations.length ? '允许远程工作的地区：'+locations.join('、') : '远程 · 来源未列出国家限制'));
+      restrictions.append(el('span',locations.length ? '远程地区 · '+locations.join('、') : '远程 · 地区待确认'));
       if (timezones.length) restrictions.append(el('span','时区：'+timezones.join('、')));
       detail.append(restrictions);
     }
@@ -1124,47 +1118,33 @@
       return;
     }
     const strip = el('div',undefined,'match-strip');
-    strip.append(gradeBadge('span',analysis.rank,'证据匹配 · '+analysis.grade+' · 证据分 '+analysis.match_score+'/100'));
-    const unknown = analysis.conditions.filter(item => item.status === '待确认').length;
-    const conflicts = analysis.conditions.filter(item => item.status === '冲突').length;
-    if (unknown || conflicts) strip.append(el('span',[unknown && '待核对 '+unknown+' 项',
-      conflicts && '冲突 '+conflicts+' 项'].filter(Boolean).join(' · '),'condition-count'));
-    const mode = {model_with_rules:'模型提取 + 规则评分',local_rules:'本地规则分析',local_fallback:'模型不可用 · 本地规则分析'};
-    strip.append(el('small',mode[analysis.evaluation_mode] || '规则评分'));
-    detail.append(strip,el('p',analysis.reason));
-    if (analysis.score_basis) detail.append(el('p',analysis.score_basis,'muted'));
-    const notes = compact ? el('details',undefined,'offer-match-details') : detail;
-    if (compact) {
-      const highlights = [
-        ['条件冲突', analysis.conditions.filter(item=>item.status === '冲突').map(item=>item.name+(item.evidence?' · '+item.evidence:''))],
-        ['简历证据', analysis.evidence.slice(0,1).map(item=>'第 '+item.line+' 行 · '+item.quote)],
-        ['主要缺口', analysis.gaps.slice(0,3)],
-      ];
-      for (const [label, items] of highlights) {
-        if (items.length) detail.append(el('p',label+' · '+items.join('；')));
-      }
-      notes.open = openAnalysis ?? true;
-      notes.append(el('summary','岗位与匹配明细'));
-      detail.append(notes);
-    }
-    const groups = [
-      ['个人条件自查', analysis.conditions.map(item=>item.name+' · '+(item.name==='正式经验' && item.evidence ? '请核对本人年限' : item.status)+(item.evidence?' · '+item.evidence:''))],
-      ['最相关简历证据', analysis.evidence.map(item=>'第 '+item.line+' 行 · '+item.quote)],
-      ['关键缺口', analysis.gaps],
-      ['岗位核心职责', analysis.duties],
-      ['必需技能与要求', analysis.required],
-      ['加分技能', analysis.bonus],
-      ['向 HR 确认', analysis.questions],
-    ];
-    for(const [title, items] of groups){
-      if (compact && !items.length) continue;
-      notes.append(el('h4',title));
-      if (!items.length) { notes.append(el('p','暂无可核实信息','muted')); continue; }
+    strip.append(gradeBadge('span',analysis.rank,analysis.grade+' · '+analysis.match_score+'/100'));
+    const conflicts = analysis.conditions.filter(c=>c.status === '冲突');
+    const pending = analysis.conditions.filter(c=>c.status === '待确认' && c.evidence);
+    const conditionText = c => c.name+(c.evidence ? ' · '+c.evidence : '');
+    strip.append(el('span',analysis.reason));
+    detail.append(strip);
+    if (conflicts.length) detail.append(el('p','条件冲突 · '+conflicts.map(conditionText).join('；'),'match-conflict'));
+    if (pending.length) detail.append(el('p','需核对 · '+pending.map(conditionText).join('；')));
+    const gaps = analysis.gaps.filter(g=>!g.startsWith('现有文字未显示明确技能缺口') && g!=='简历缺少可定位的相关经历');
+    if (gaps.length) detail.append(el('p','技能缺口 · '+gaps.join('、')));
+    const notes = el('details',undefined,'offer-match-details');
+    notes.open = Boolean(openAnalysis);
+    notes.append(el('summary','查看匹配依据'));
+    detail.append(notes);
+    function listGroup(parent,title,items) {
+      if (!items.length) return;
       const list = el('ul');
       list.append(...items.map(item=>el('li',item)));
-      notes.append(list);
+      parent.append(el('h4',title),list);
     }
-    notes.append(el('h4','下一步投递建议'),el('p',analysis.recommendation));
+    listGroup(notes,'必需技能与要求',analysis.required);
+    listGroup(notes,'简历证据',analysis.evidence.map(item=>'第 '+item.line+' 行 · '+item.quote));
+    listGroup(notes,'个人条件',analysis.conditions.filter(c=>c.status==='符合' || (c.status==='待确认' && !c.evidence)).map(c=>conditionText(c)+' · '+c.status));
+    if (analysis.score_basis) notes.append(el('p',analysis.score_basis,'muted'));
+    const matched = [...new Set([...(job.retrieved_by || []),...(job.lexical_matches || [])])];
+    if (matched.length) notes.append(el('p','相关搜索词 · '+matched.join('、'),'muted'));
+    listGroup(notes,'建议向 HR 确认',analysis.questions);
     if (batch?.mode === 'source_page' && terminal(batch.stage) && taskId && batch.resume?.id === resumeId) {
       const rerun = el('button','重跑此岗位','secondary');
       rerun.type = 'button';
@@ -1180,7 +1160,7 @@
       };
       notes.append(rerun);
     }
-    notes.append(draftPanel(job));
+    detail.append(draftPanel(job));
     appendJobSource(detail, job, openJD);
   }
 
@@ -1194,7 +1174,7 @@
     if (url && /^https?:\/\//i.test(url)) {
       const link = el('a',job.url ? '打开岗位原页' : '打开来源列表页');
       link.href=url; link.target='_blank'; link.rel='noopener noreferrer';
-      detail.append(link);
+      if (job.source !== 'himalayas' || (job.application_url && url !== job.application_url)) jd.append(link);
     }
     if (job.source !== 'himalayas' && job.application_url && job.application_url !== url && /^https?:\/\//i.test(job.application_url)) {
       const apply = el('a','打开官方申请入口','button-link secondary');
@@ -1714,7 +1694,7 @@
     if (!jobs.length) {
       get('discovery-detail').hidden = true;
       area.append(el('p',batch.jobs.length ? '没有符合当前筛选条件的岗位。' :
-        batch.stage === 'failed' ? (offerPreview ? '查询未完成。可切换来源或通过「更多方式 → 粘贴 JD」继续分析。'
+        batch.stage === 'failed' ? (offerPreview ? '查询未完成。可切换来源或通过「粘贴 JD」继续分析。'
           : '本轮没有可显示的岗位。请查看上方失败原因。') :
         terminal(batch.stage) ? '本轮没有匹配岗位。可调整搜索词或城市。' : batch.stage === 'idle' ? '等待搜索。' : '等待后台获取岗位。','empty'));
       if (offerPreview && batch.platform === 'offerdao' && batch.stage === 'complete' && !batch.jobs.length && offerPage) {
@@ -1793,7 +1773,7 @@
       : '';
     const current = counts.current_term ? ' · '+counts.current_term : '';
     const sourceHint = batch.mode === 'online' && batch.error && !jobs.length
-      ? ' · 可在岗位原页复制正文，通过「更多方式 → 粘贴 JD」分析。'
+      ? ' · 可在岗位原页复制正文，通过「粘贴 JD」分析。'
       : '';
     get('discovery-result-title').textContent = offerPreview && stage !== 'complete'
       ? (stage === 'failed' ? (batch.failure === 'unavailable' ? 'Offer岛来源不可用' : 'Offer岛查询未完成') : 'Offer岛岗位')
@@ -1828,8 +1808,8 @@
     toggle.setAttribute('aria-pressed',String(relative));
     toggle.textContent = relative ? '切换至证据匹配' : '切换至本轮优先级';
     get('priority-note').textContent = relative
-      ? '本轮优先级 · 按证据档位、分数、佐证条数和关键词重合度分组，同等时沿用来源顺序。条件不符始终暂缓。'
-      : '证据匹配 · 按每个岗位的实际证据分档，人数不限。';
+      ? '本轮优先级 · 仅代表查看顺序'
+      : '证据匹配 · 按实际条件分档';
     const distribution = (relative ? priorityNames : gradeNames).map(grade => ({
       grade, count: jobs.filter(job => displayGrade(job.analysis) === grade).length,
     }));
@@ -1974,6 +1954,7 @@
       const mode = get('discovery-mode').value;
       const pasted = mode === 'paste';
       const limit = pasted ? 1 : get('discovery-limit').valueAsNumber;
+      if (pasted) terms.length = 0;
       if ((!terms.length && !pasted) || terms.length > 5 || terms.some(term=>term.length < 2 || term.length > 48 || /[。！？；;]/.test(term))) throw Error('请输入 1–5 个不同的短职位词，每个 2–48 字。');
       if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw Error('候选数量必须是 1–100 的整数。');
       const sourceOptions = mode === 'online' ? {
@@ -2001,7 +1982,7 @@
       }
       const task = await post('/api/discovery/tasks',{
         resume_id:submittedResume, platform:'himalayas', mode, limit, terms, jobs, ...sourceOptions,
-        city:mode === 'online' ? null : get('discovery-city').value.trim() || null,
+        city:mode === 'online' || pasted ? null : get('discovery-city').value.trim() || null,
         ...availability(),
         degree:get('discovery-degree').value || null,
         graduation_year:get('discovery-graduation').valueAsNumber || null,

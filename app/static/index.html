@@ -9,10 +9,10 @@
   <script src="/static/theme.js?v=1"></script>
   <link rel="preload" href="/static/quicksand-latin-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/geist-pixel-circle.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/style.css?v=46">
+  <link rel="stylesheet" href="/static/style.css?v=47">
   <script defer src="/static/app.js?v=9"></script>
   <script defer src="/static/filter-picker.js?v=1"></script>
-  <script defer src="/static/discovery.js?v=42"></script>
+  <script defer src="/static/discovery.js?v=43"></script>
   <script defer src="/static/discovery-layout.js?v=1"></script>
   <script defer src="/static/hero-terrain.js?v=12"></script>
 </head>
@@ -125,44 +125,41 @@
           <article id="discovery-settings" hidden aria-labelledby="discovery-settings-title">
             <button type="button" id="discovery-back" class="text-button"><span aria-hidden="true">←</span> 返回首页</button>
             <button type="button" class="text-button" id="check-resume" hidden>检查简历</button>
-            <details id="discovery-evidence" hidden><summary>简历摘要和证据</summary><div id="discovery-summary"></div></details>
             <form id="discovery-task-form">
               <h2 id="discovery-settings-title" tabindex="-1">搜索条件</h2>
-              <div id="discovery-remote-terms">
-                <div id="discovery-terms"></div>
-                <button id="discovery-add" type="button" class="secondary">添加搜索词</button>
-                <p id="discovery-terms-hint" class="muted"></p>
-                <details id="occupation-suggestions" hidden><summary>推荐依据与待核对项</summary><ul id="occupation-directions"></ul></details>
-              </div>
-              <h2 class="discovery-subheading">来源与候选数量</h2>
               <div class="two-col discovery-source-fields">
                 <div id="discovery-platform-field" class="picker-field picker-full"><label for="discovery-platform">岗位来源</label><select id="discovery-platform" data-picker="full"><option value="himalayas" data-description="远程岗位">Himalayas</option><option value="offerdao" data-description="国内 AI 岗位">Offer 岛</option></select></div>
                 <div class="source-label" id="discovery-source-static" hidden><span>岗位来源</span><strong id="discovery-source-label"></strong></div>
-                <label id="discovery-limit-field">本轮最多分析<input id="discovery-limit" type="number" min="1" max="100" value="50" required></label>
+              </div>
+              <div id="discovery-remote-terms">
+                <div class="term-heading"><strong>职位关键词</strong><button id="discovery-add" aria-label="添加搜索词" type="button" class="text-button">＋ 添加</button></div>
+                <div id="discovery-terms" aria-label="职位关键词"></div>
               </div>
               <div id="offerdao-fields" hidden>
                 <label>职位搜索词<input id="offerdao-query" maxlength="100" placeholder="例如 Agent 开发"></label>
                 <label>城市<input id="offerdao-city" maxlength="40" placeholder="例如 上海"></label>
                 <div class="picker-field picker-full"><label for="offerdao-type">岗位类型</label><select id="offerdao-type" data-picker="full"><option value="">不限</option><option>实习</option><option>正式</option><option>校招</option><option>研究助理</option><option>访问</option><option>PhD</option><option>Postdoc</option></select></div>
-                <p class="muted">空格分词后须全部命中。类型筛选按卡片的首个子岗位，可能漏掉混合卡片。</p>
               </div>
               <label id="discovery-city-field" hidden>城市<input id="discovery-city" maxlength="40" placeholder="不限制城市"></label>
-              <label id="discovery-country-field">可远程工作的国家/地区<input id="discovery-country" maxlength="2" pattern="[A-Za-z]{2}" placeholder="例如 CN 或 AU；留空不限"></label>
+              <label id="discovery-country-field">远程地区<input id="discovery-country" maxlength="2" pattern="[A-Za-z]{2}" placeholder="国家代码，如 CN，留空不限"></label>
+              <div class="search-options">
               <div id="discovery-type-field" class="picker-field picker-full"><label for="discovery-job-type">职位类型</label><select id="discovery-job-type" data-picker="full"><option value="any">不限</option><option value="internship">实习</option></select></div>
+                <label id="discovery-limit-field">岗位上限<input id="discovery-limit" type="number" min="1" max="100" value="50" required></label>
+              </div>
               <input type="hidden" id="discovery-mode" value="online">
               <p id="discovery-mode-note" class="muted" role="status">正在检查招聘来源。</p>
               <label id="discovery-jd-field" hidden>岗位正文<textarea id="discovery-jd" rows="5" maxlength="18000"></textarea></label>
               <button type="submit" id="discovery-submit">搜索岗位并排名</button>
-              <details><summary>更多方式</summary>
+              <button id="discovery-paste-jd" type="button" class="text-button">粘贴 JD</button>
+              <button id="discovery-online" type="button" class="secondary" hidden>返回在线搜索</button>
+              <details><summary>导入与演示</summary>
                 <div class="actions">
                   <button id="discovery-import" type="button" class="secondary">导入已有岗位</button>
-                  <button id="discovery-paste-jd" type="button" class="secondary">粘贴 JD</button>
                   <button id="discovery-demo" type="button" class="secondary">试用脱敏演示</button>
-                  <button id="discovery-online" type="button" class="secondary" hidden>返回在线搜索</button>
                 </div>
                 <label id="discovery-file-field" hidden>选择岗位 JSON<input id="discovery-job-file" type="file" accept=".json,application/json"></label>
               </details>
-              <details><summary>核对学历、到岗、实习时长、出勤和届别</summary>
+              <details><summary>个人条件（选填）</summary>
                 <div class="two-col">
                   <label>可实习月数<input id="discovery-months" type="number" min="1" max="36"></label>
                   <label>最早到岗日期<input id="discovery-available" type="date"></label>
@@ -174,7 +171,6 @@
                 </div>
               </details>
             </form>
-            <p id="deployment-banner" class="deployment-banner" hidden></p>
             <details id="agent-settings">
               <summary>岗位发现 Agent</summary>
               <form id="agent-form">
@@ -193,6 +189,7 @@
                 <button type="submit">运行岗位 Agent</button>
               </form>
             </details>
+            <p id="deployment-banner" class="deployment-banner" hidden></p>
           </article>
           <div class="workspace-divider vertical" id="search-divider" role="separator" aria-label="调整搜索条件宽度" aria-orientation="vertical" aria-controls="discovery-settings" tabindex="0"></div>
           <section id="discovery-result" hidden aria-label="岗位分析结果">
@@ -342,7 +339,9 @@
   </details></footer>
 </div>  <dialog id="resume-review">
     <form method="dialog"><button class="secondary">关闭</button></form>
-    <h2>检查简历</h2><div id="review-body"></div>
+    <h2>检查简历</h2>
+    <details id="discovery-evidence" hidden><summary>查看简历摘要与搜索词依据</summary><div id="discovery-summary"></div></details>
+    <div id="review-body"></div>
   </dialog>
   <dialog id="paste-job">
     <form method="dialog"><button class="secondary">关闭</button></form>

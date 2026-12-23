@@ -179,7 +179,6 @@ button:disabled { opacity: .5; cursor: default; }
 #discovery-profile:empty { display: none; }
 .discovery-workspace-nav, .term-remove-icon { display: none; }
 #discovery-settings { margin: 38px auto 0; padding-top: 24px; max-width: 700px; border-top: 1px solid var(--line); }
-.discovery-subheading { margin-top: 28px; }
 .term-row { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; }
 .term-row input { margin-top: 0; }
 .term-row button { white-space: nowrap; }
@@ -346,7 +345,6 @@ footer details { margin: 0; }
     border: 0; max-width: none; overflow: auto; scrollbar-width: thin;
   }
   #discovery-settings h2 { font-size: 17px; margin-bottom: 9px; }
-  #discovery-settings .discovery-subheading { margin-top: 16px; }
   #discovery-settings p, #discovery-settings summary { font-size: 13px; }
   #discovery-settings :is(input:not([type=checkbox]), select, button:not(#discovery-back), .source-label strong) {
     min-height: 38px; padding-block: 5px;
@@ -859,3 +857,24 @@ dialog button { margin:8px 8px 0 0; }
 
 #priority-controls { flex-basis: 100%; grid-column: 1 / -1; font-size: 13px; margin: 4px 0; }
 #priority-toggle { min-height: 30px; padding: 3px 10px; margin-right: 8px; font-size: 13px; }
+
+/* Keep search actions and decision-critical details visible on narrow panels. */
+#discovery-settings-title { margin: 6px 0; }
+#discovery-settings #check-resume { font-size: 13px; min-height: 30px; }
+.term-heading { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
+#discovery-settings #discovery-add { min-height: 32px; font-size: 13px; color: var(--accent); }
+#discovery-terms .term-row { gap: 4px; margin-bottom: 5px; }
+#discovery-terms input { min-width: 0; }
+#discovery-mode-note:empty { display: none; }
+.search-options { display: grid; grid-template-columns: minmax(0,1fr) 84px; gap: 10px; align-items: end; }
+.search-options #discovery-limit { width: 100%; }
+#discovery-settings #discovery-submit { width: 100%; margin-top: 6px; }
+#discovery-settings #discovery-paste-jd { width: 100%; font-size: 14px; }
+#discovery-task-form > details, #agent-settings, .detail-evidence > details {
+  margin: 0; padding-block: 10px; border-top: 1px solid var(--line);
+}
+#discovery-settings .deployment-banner { font-size: 12px; margin: 6px 0 !important; }
+#discovery-detail .match-conflict { font-weight: 650; color: var(--condition-ink); }
+#discovery-detail .match-strip { margin-block: 12px; }
+.detail-evidence > details > summary { font-weight: 550; }
+.detail-evidence > details[open] > summary { margin-bottom: 10px; }
