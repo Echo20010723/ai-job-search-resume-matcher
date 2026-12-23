@@ -856,3 +856,6 @@ dialog button { margin:8px 8px 0 0; }
   body.printing-resume #print-resume { display:block !important; white-space:pre-wrap; overflow-wrap:anywhere; color:black; background:white; font:11pt/1.6 sans-serif; }
   body.printing-resume { background:white; overflow:visible; height:auto; }
 }
+
+#priority-controls { flex-basis: 100%; grid-column: 1 / -1; font-size: 13px; margin: 4px 0; }
+#priority-toggle { min-height: 30px; padding: 3px 10px; margin-right: 8px; font-size: 13px; }

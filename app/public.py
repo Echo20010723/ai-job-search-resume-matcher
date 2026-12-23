@@ -73,6 +73,7 @@ def create_public_app(settings, factory, offerdao, workers_drafts):
         return decorate(JSONResponse({'status':'ok', 'app':'career-workbench', 'public':True,
                                      'model_mode':settings.model_mode, 'draft_usage':workers_drafts.usage(),
                                      'runtime_revision':revision,
+                                     'commit':os.getenv('RENDER_GIT_COMMIT') if re.fullmatch(r'[a-f0-9]{40}', os.getenv('RENDER_GIT_COMMIT','')) else None,
                                      'agent_provider':('cloudflare' if workers_drafts.configured else None)
                                          if workers_drafts.agent_enabled else
                                          ('openai' if settings.model_mode == 'live' and os.getenv('OPENAI_API_KEY') else None),

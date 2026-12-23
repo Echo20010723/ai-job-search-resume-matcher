@@ -1124,7 +1124,7 @@
       return;
     }
     const strip = el('div',undefined,'match-strip');
-    strip.append(gradeBadge('span',analysis.rank,'本轮档位 '+analysis.grade+' · 证据分 '+analysis.match_score+'/100'));
+    strip.append(gradeBadge('span',analysis.rank,'证据匹配 · '+analysis.grade+' · 证据分 '+analysis.match_score+'/100'));
     const unknown = analysis.conditions.filter(item => item.status === '待确认').length;
     const conflicts = analysis.conditions.filter(item => item.status === '冲突').length;
     if (unknown || conflicts) strip.append(el('span',[unknown && '待核对 '+unknown+' 项',
@@ -1676,17 +1676,37 @@
     });
   }
 
+  const priorityNames = ['优先查看','重点关注','常规浏览','稍后查看','暂缓查看'];
+  let preferPriority = true;
+  function priorityAvailable() {
+    return terminal(batch.stage) && batch.jobs.some(j=>j.analysis?.priority_rank != null);
+  }
+  function usePriority() {
+    return preferPriority && !get('priority-controls').hidden;
+  }
+  function displayRank(a) {
+    return usePriority() ? a?.priority_rank : a?.rank;
+  }
+  function displayGrade(a) {
+    return usePriority() ? priorityNames[a?.priority_rank] : a?.grade;
+  }
+  get('priority-toggle').onclick = () => {
+    preferPriority = !preferPriority;
+    get('filter-grade').value = '';
+    update();
+  };
+
   function renderJobs() {
     const area = get('discovery-list');
     if (!batch) return;
     const jobs = batch.jobs.filter(job => (
-      (!get('filter-grade').value || job.analysis?.grade === get('filter-grade').value) &&
+      (!get('filter-grade').value || displayGrade(job.analysis) === get('filter-grade').value) &&
       (!get('filter-city').value || (job.city || (job.remote ? '远程' : '待确认')) === get('filter-city').value) &&
       (!get('filter-term').value || job.matched_terms.includes(get('filter-term').value)) &&
       (!get('filter-unknown').checked || job.analysis?.conditions.some(item => item.status === '待确认'))
     ));
     if (batch.mode !== 'source_page' || terminal(batch.stage)) {
-      jobs.sort((a,b)=>(a.analysis?.rank ?? 9)-(b.analysis?.rank ?? 9) ||
+      jobs.sort((a,b)=>usePriority() ? (a.analysis?.review_order ?? Infinity)-(b.analysis?.review_order ?? Infinity) : (a.analysis?.rank ?? 9)-(b.analysis?.rank ?? 9) ||
         (b.analysis?.match_score ?? 0)-(a.analysis?.match_score ?? 0));
     }
     const scroll = area.scrollTop;
@@ -1711,14 +1731,14 @@
       const card = el('button',undefined,'discovery-job');
       card.setAttribute('aria-pressed', String(job === active));
       card.type = 'button';
-      const rank = job.analysis?.rank ?? 'none';
+      const rank = displayRank(job.analysis) ?? 'none';
       card.dataset.rank = rank;
-      const label = gradeBadge('span',rank,job.analysis?.grade || (job.error?'分析失败':'待匹配'));
+      const label = gradeBadge('span',rank,displayGrade(job.analysis) || (job.error?'分析失败':'待匹配'));
       const heading = el('span',undefined,'discovery-job-heading');
       heading.append(el('strong',job.title || '未提供岗位名'),label);
       card.append(heading,
         el('span',[job.company,job.city || (job.remote ? '远程' : null),mixedSources ? platformNames[job.source] : null].filter(Boolean).join(' · '),'muted'),
-        el('span',job.analysis?.reason || job.error || (offerPreview && !resumeId ? '添加简历后可匹配' : '等待分析'),'discovery-job-reason'));
+        el('span',usePriority() && job.analysis ? job.analysis.grade+' · '+job.analysis.reason : job.analysis?.reason || job.error || (offerPreview && !resumeId ? '添加简历后可匹配' : '等待分析'),'discovery-job-reason'));
       if (job.analysis && !desktop.matches) card.append(el('span','查看证据 →','muted'));
       card.onclick = () => {
         area.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed','false');
@@ -1802,10 +1822,18 @@
     exportLink.hidden = offerPreview || !terminal(stage);
     exportLink.setAttribute('aria-label','导出 JSON（'+jobs.length+' 条岗位）');
     exportLink.href = agentId ? '/api/discovery/agent/'+agentId+'/export' : '/api/discovery/tasks/'+taskId+'/export';
-    const distribution = batch.grade_distribution || gradeNames.map(grade => ({
-      grade, count: jobs.filter(job => job.analysis?.grade === grade).length,
+    get('priority-controls').hidden = !priorityAvailable();
+    const relative = usePriority();
+    const toggle = get('priority-toggle');
+    toggle.setAttribute('aria-pressed',String(relative));
+    toggle.textContent = relative ? '切换至证据匹配' : '切换至本轮优先级';
+    get('priority-note').textContent = relative
+      ? '本轮优先级 · 按证据档位、分数、佐证条数和关键词重合度分组，同等时沿用来源顺序。条件不符始终暂缓。'
+      : '证据匹配 · 按每个岗位的实际证据分档，人数不限。';
+    const distribution = (relative ? priorityNames : gradeNames).map(grade => ({
+      grade, count: jobs.filter(job => displayGrade(job.analysis) === grade).length,
     }));
-    get('discovery-grade-note').textContent = '档位依据岗位要求、已确认条件和简历证据，部分档位可能为空。';
+    get('discovery-grade-note').textContent = relative ? '按本轮可比较岗位近似钟形分组，目标比例 7% / 24% / 38% / 24% / 7%。相对顺序不改变证据分。' : '按岗位要求、已确认条件和简历证据分档。可比较岗位不足 10 个时仅展示证据匹配。';
     replaceOptions('filter-grade', distribution.map(({grade,count}) => [grade,grade+'（'+count+'）']));
     const gradeFilter = get('filter-grade');
     const filters = get('discovery-grade-distribution');

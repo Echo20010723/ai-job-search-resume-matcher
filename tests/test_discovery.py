@@ -500,3 +500,29 @@ def test_review_and_full_time_questions(discovery_client):
         saved = next(row for row in state['jobs'] if row['id']==job['local_job_id'])
         assert saved['discovery_match']['score']==analysis['match_score']
     assert questions[0] != questions[1]
+
+
+def test_priority_curve_separate_from_evidence():
+    from app.discovery_rules import rank_batch
+    jobs = [{'analysis': dict(rank=rank, match_score=12, search_overlap=i)}
+            for i, rank in enumerate([1]*5 + [2]*10 + [3]*84)]
+    assert [g['count'] for g in rank_batch(jobs)] == [0, 5, 10, 84, 0]
+    ranks = [j['analysis']['priority_rank'] for j in jobs]
+    assert [ranks.count(i) for i in range(5)] == [7, 24, 37, 24, 7]
+    assert all(j['analysis']['match_score'] == 12 for j in jobs)
+    assert jobs[-1]['analysis']['review_order'] == 15
+    assert jobs[-1]['analysis']['grade'] == '证据不足'
+
+
+def test_priority_excludes_missing_and_conflicting_jobs():
+    from app.discovery_rules import rank_batch
+    jobs = [{'analysis':dict(rank=3, match_score=12)} for _ in range(9)]
+    jobs.extend([{'analysis':dict(rank=4, match_score=100)}, {'analysis':None}])
+    rank_batch(jobs)
+    assert all('priority_rank' not in (job['analysis'] or {}) for job in jobs)
+    jobs.append({'analysis':dict(rank=2, match_score=20)})
+    rank_batch(jobs)
+    assert jobs[-1]['analysis'] is None
+    assert jobs[-2]['analysis']['priority_rank'] == 4
+    assert jobs[-2]['analysis']['review_order'] == 10
+    assert jobs[0]['analysis']['priority_rank'] == 0

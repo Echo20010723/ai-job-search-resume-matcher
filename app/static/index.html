@@ -9,10 +9,10 @@
   <script src="/static/theme.js?v=1"></script>
   <link rel="preload" href="/static/quicksand-latin-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/geist-pixel-circle.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/style.css?v=45">
+  <link rel="stylesheet" href="/static/style.css?v=46">
   <script defer src="/static/app.js?v=9"></script>
   <script defer src="/static/filter-picker.js?v=1"></script>
-  <script defer src="/static/discovery.js?v=41"></script>
+  <script defer src="/static/discovery.js?v=42"></script>
   <script defer src="/static/discovery-layout.js?v=1"></script>
   <script defer src="/static/hero-terrain.js?v=12"></script>
 </head>
@@ -237,6 +237,10 @@
                 </form>
               </details>
               <div id="discovery-filters" class="discovery-filters" hidden>
+                <div id="priority-controls" hidden>
+                  <button type="button" id="priority-toggle" class="secondary" aria-pressed="true">本轮优先级</button>
+                  <span class="muted" id="priority-note"></span>
+                </div>
                 <ul id="discovery-grade-distribution" aria-label="按档位筛选"></ul>
                 <details id="discovery-filter-options" open>
                   <summary>筛选岗位</summary>

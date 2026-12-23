@@ -9,7 +9,7 @@ from .resumes import normalize_resume_bullets
 from .resume_review import primary_role
 from .occupations import TECH, directions, duty_roles
 
-RULE_VERSION = 'discovery-10'
+RULE_VERSION = 'discovery-11'
 GRADES = ['高度匹配', '较为匹配', '部分匹配', '证据不足', '条件不符']
 SKILLS = (
     'Python', 'FastAPI', 'Flask', 'SQL', 'RAG', 'Agent', '工具调用', '工作流', '检索', '模型 API',
@@ -262,6 +262,32 @@ def hr_questions(job, conditions):
     return questions
 
 
+def search_overlap(job, rows):
+    """Secondary ranking signal only. A keyword is not proof of experience."""
+    def words(text):
+        return set(re.findall(r'[a-z][a-z0-9+#]{2,}|[\u4e00-\u9fff]{2}', text.lower()))
+    resume = words(' '.join(row['quote'] for row in rows))
+    resume.difference_update({'and', 'for', 'with', 'the', 'from', 'you', 'our', '工作', '项目', '负责', '经验'})
+    return 3 * len(words(job.title or '') & resume) + len(words(job.jd or job.jd_summary or '') & resume)
+
+
+def assign_priority(jobs):
+    """Use normal CDF cutoffs at z = -1.5, -.5, .5, 1.5 for review order."""
+    eligible = [j['analysis'] for j in jobs if j['analysis'] and j['analysis']['rank'] != 4]
+    if len(eligible) < 10:
+        return
+    # Stable sort leaves exact ties in source order. Never change evidence or score.
+    eligible.sort(key=lambda a: (a['rank'], -a['match_score'], -len(a.get('evidence', [])),
+                                 -a.get('search_overlap', 0)))
+    cuts = [round(len(eligible) * q) for q in (.066807, .308538, .691462, .933193)]
+    for pos, analysis in enumerate(eligible):
+        analysis['priority_rank'] = sum(pos >= cut for cut in cuts)
+        analysis['review_order'] = pos
+    for job in jobs:
+        if (a := job['analysis']) and a['rank'] == 4:
+            a.update(priority_rank=4, review_order=len(eligible))
+
+
 def rank_batch(jobs, *, sort=True):
     def by_rank_and_score(job):
         analysis = job['analysis'] or {}
@@ -274,6 +300,7 @@ def rank_batch(jobs, *, sort=True):
             job['analysis'] = {**analysis, 'grade':GRADES[rank], 'evidence_rank':rank, 'evidence_grade':GRADES[rank]}
             counts[rank] += 1
     if sort:
+        assign_priority(jobs)
         jobs.sort(key=by_rank_and_score)
     return [{'grade': grade, 'count': count} for grade, count in zip(GRADES, counts)]
 
@@ -423,6 +450,7 @@ def assess(service, job, index, request, *, use_model=True):
     else:
         grade, reason = 2, '部分技能相关，核心职责的项目证据有限'
     return {
+        'search_overlap': search_overlap(job, evidence.rows),
         'grade': GRADES[grade], 'score_basis': score_basis, 'match_score': score, 'rank': grade, 'reason': reason, 'evaluation_mode': mode,
         'duties': extract['duties'][:5], 'required': extract['required'][:5], 'bonus': extract['bonus'][:5],
         'evidence': display_evidence, 'gaps': missing or (['现有文字未显示明确技能缺口，按 JD 人工核对'] if relevant else ['简历缺少可定位的相关经历']),
