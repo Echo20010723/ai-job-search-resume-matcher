@@ -125,7 +125,7 @@ class JobCandidate(BaseModel):
 class DiscoveryRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
     resume_id: str = Field(min_length=1, max_length=100)
-    platform: Literal['himalayas','greenhouse','careerjet','boss','offerdao'] = 'himalayas'
+    platform: Literal['himalayas','v2ex','greenhouse','careerjet','boss','offerdao'] = 'himalayas'
     mode: Literal['online', 'demo', 'import', 'paste', 'source_page'] = 'online'
     source_query: str | None = Field(None, max_length=100)
     source_employment_type: str | None = Field(None, max_length=60)
@@ -180,7 +180,7 @@ class DiscoveryRequest(BaseModel):
                 raise ValueError('请粘贴一份岗位正文')
             self.limit = 1
             return self
-        if not self.terms:
+        if not self.terms and not (self.mode == 'online' and self.platform == 'v2ex'):
             raise ValueError('请填写至少一个职位词')
         if self.mode == 'online' and any(not re.fullmatch(r'[\w +#.-]+', value) for value in [*self.terms, self.city or '城市']):
             raise ValueError('在线搜索词和城市只能填写地点、职位及技能名称')
@@ -226,6 +226,10 @@ def term_matches(term, job, *, include_tags=True):
     def key(text):
         text = normalized(text)
         return text.replace('大模型应用开发', '大模型应用').replace('实习生', '实习')
+    if job.retrieval_source == 'v2ex_feed':
+        text = (job.title or '')+'\n'+(job.jd or '')
+        return all(re.search(r'(?<![a-z0-9])'+re.escape(word)+r'(?![a-z0-9])', text, re.I)
+                   if word.isascii() else word in text for word in term.split())
     needle = key(term)
     if include_tags and any(key(tag) == needle for tag in job.search_terms):
         return True

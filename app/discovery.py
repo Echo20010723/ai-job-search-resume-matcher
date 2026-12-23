@@ -4,7 +4,7 @@ from functools import lru_cache
 
 from .audit import measure
 from .discovery_models import DiscoveryRequest, JobCandidate, LocalSource, job_identity
-from .discovery_online import Himalayas, PLATFORM_NAMES, remote_query
+from .discovery_online import Himalayas, V2EX, PLATFORM_NAMES, remote_query
 from .resume_review import diagnose
 from .discovery_rules import RULE_VERSION, assess, evidence_index, prepare_match_evidence, rank_batch, select_candidates, suggest
 from .errors import AppError
@@ -25,7 +25,7 @@ class Discovery:
             settings.occupation_templates or settings.root/'Career_Workbench_Resume_JD_Benchmark'/'jobs.jsonl')
         # One bounded cache per workbench, including each isolated public visitor.
         self.match_evidence = lru_cache(maxsize=8)(self._match_evidence)
-        self.sources = {'himalayas':Himalayas()}
+        self.sources = {'himalayas':Himalayas(), 'v2ex':V2EX()}
         self.local_source = LocalSource(service.settings.root / 'examples/jobs_demo.json')
         with self.store.tx() as db:
             db.executescript('''
@@ -173,7 +173,7 @@ class Discovery:
                 index = self.match_evidence(resume['text'])
             source_errors = []
             if not json.loads(row['counts']).get('reuse_candidates'):
-                if request.mode == 'online':
+                if request.mode == 'online' and request.platform != 'v2ex':
                     source_errors = self.fetch_online(batch_id, request, resume, index)
                 elif not self.store.one('SELECT id FROM discovery_items WHERE batch_id=? LIMIT 1', (batch_id,)):
                     self.fetch(batch_id, request)
@@ -196,11 +196,14 @@ class Discovery:
         return True
 
     def fetch(self, batch_id, request):
-        with measure(self.service.audit, 'provided_jd_read', batch_id):
-            rows = self.local_source.fetch(request)
+        feed = request.mode == 'online' and request.platform == 'v2ex'
+        with measure(self.service.audit, 'v2ex_feed' if feed else 'provided_jd_read', batch_id):
+            rows = (self.sources['v2ex'] if feed else self.local_source).fetch(request)
         self.stage(batch_id, 'deduplicating', {'fetched':len(rows)})
-        direct = request.mode in {'paste', 'source_page'}
+        direct = request.mode in {'paste', 'source_page'} or (feed and not request.terms)
         selected, matched, unique = select_candidates(rows, request.terms, request.limit, include_unmatched=direct)
+        if feed and not request.terms:
+            matched = len(rows)
         if request.mode == 'source_page':
             positions = {job.source_id: index for index, job in enumerate(rows)}
             selected.sort(key=lambda group: positions[group['job'].source_id])

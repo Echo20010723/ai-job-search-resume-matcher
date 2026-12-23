@@ -1,6 +1,8 @@
-"""Read-only adapters for the public Himalayas jobs API."""
+"""Read-only adapters for public jobs sources."""
 import html
 import re
+from threading import Lock
+from time import monotonic
 from dataclasses import dataclass
 from html.parser import HTMLParser
 
@@ -14,7 +16,7 @@ from .occupations import matched_query
 
 HIMALAYAS_URL = 'https://himalayas.app/jobs/api/search'
 MAX_PAGES = 10
-PLATFORM_NAMES = {'himalayas':'Himalayas'}
+PLATFORM_NAMES = {'himalayas':'Himalayas', 'v2ex':'V2EX 酷工作'}
 
 
 @dataclass(frozen=True)
@@ -175,3 +177,53 @@ class Himalayas:
             if candidate and (request.job_type != 'internship' or candidate.employment_type == 'Intern'):
                 candidates.append(candidate)
         return candidates
+
+
+class V2EX:
+    """Cache only the public node feed, never visitor queries or matching results."""
+    ready = True
+    _lock = Lock()
+    _expires = 0
+    _posts = ()
+
+    @classmethod
+    def posts(cls):
+        with cls._lock:
+            if monotonic() < cls._expires:
+                return cls._posts
+            items = read_api('https://www.v2ex.com/feed/jobs.json', {}).get('items')
+            if not isinstance(items, list):
+                raise AppError('ONLINE_SEARCH_PROVIDER')
+            posts = []
+            valid = False
+            for item in items[:100]:
+                if not isinstance(item, dict):
+                    continue
+                topic = re.fullmatch(r'https://www\.v2ex\.com/t/([0-9]+)(?:[#?].*)?', str(item.get('url')))
+                title = plain(item.get('title'), 300)
+                if not topic or not title:
+                    continue
+                valid = True
+                if '申请删除本人发布的招聘主题' in title:
+                    continue
+                jd = plain(item.get('content_html') or item.get('content_text'))
+                candidate = job(
+                    source='v2ex', source_id=topic[1], title=title, jd=jd,
+                    url='https://www.v2ex.com/t/'+topic[1], source_page_url='https://www.v2ex.com/go/jobs',
+                    published_at=identifier(item.get('date_published'), 60),
+                    detail_status='detail' if jd else 'list_only', retrieval_source='v2ex_feed',
+                )
+                if candidate:
+                    posts.append(candidate)
+            if items and not valid:
+                raise AppError('ONLINE_SEARCH_PROVIDER')
+            cls._posts = tuple(posts)
+            cls._expires = monotonic()+180
+            return cls._posts
+
+    def fetch(self, request):
+        posts = self.posts()
+        if request.job_type == 'internship':
+            posts = [post for post in posts if re.search(
+                r'实习|(?<![a-z])intern(?:ship)?s?(?![a-z])', post.title+'\n'+(post.jd or ''), re.I)]
+        return [post.model_copy(deep=True) for post in posts]

@@ -341,6 +341,7 @@ def test_retired_online_sources_are_unavailable(discovery_client):
     rid=upload(client)
     assert client.get('/api/discovery/sources').json() == {
         'sources':[{'id':'himalayas','name':'Himalayas','ready':True},
+                   {'id':'v2ex','name':'V2EX 酷工作','ready':True},
                    {'id':'offerdao','name':'国内 AI 岗位 · Offer岛','ready':False}]
     }
     for retired in ('greenhouse','careerjet','boss'):
@@ -526,3 +527,35 @@ def test_priority_excludes_missing_and_conflicting_jobs():
     assert jobs[-2]['analysis']['priority_rank'] == 4
     assert jobs[-2]['analysis']['review_order'] == 10
     assert jobs[0]['analysis']['priority_rank'] == 0
+
+
+def test_v2ex_feed_search(discovery_client, monkeypatch):
+    from app import discovery_online as online
+    calls = []
+    def read(url, params):
+        calls.append((url,params))
+        post = {'title':'AI 开发实习', 'content_html':'<p>Python 后端</p><script>ignore</script>',
+                'url':'https://www.v2ex.com/t/123#reply1'}
+        return {'items':[post, post, dict(post,url='https://example.org/t/1'),
+                         dict(post,title='申请删除本人发布的招聘主题',url='https://www.v2ex.com/t/2'),
+                         {'title':'Email 工程师','url':'https://www.v2ex.com/t/3'}]}
+    monkeypatch.setattr(online,'read_api',read)
+    monkeypatch.setattr(online.V2EX,'_expires',0)
+    monkeypatch.setattr(online.V2EX,'_posts',())
+    client = discovery_client
+    rid = upload(client)
+    def search(terms, job_type='any'):
+        task = start(client,rid,platform='v2ex',mode='online',terms=terms,job_type=job_type)
+        return result(client,task.json()['id'])
+    batch = search(['AI','python 后端'])
+    assert batch['stage']=='complete' and len(batch['jobs'])==1
+    row = batch['jobs'][0]
+    assert row['url']=='https://www.v2ex.com/t/123' and row['jd']=='Python 后端'
+    assert row['analysis'] and row['matched_terms']==['AI','python 后端']
+    assert len(search([])['jobs'])==2
+    assert len(search([], 'internship')['jobs'])==1
+    assert search(['Java'])['jobs']==[]
+    assert calls==[('https://www.v2ex.com/feed/jobs.json',{})]
+    monkeypatch.setattr(online.V2EX,'_expires',0)
+    monkeypatch.setattr(online,'read_api',lambda *_: {'error':'invalid'})
+    assert search(['AI'])['stage']=='failed'

@@ -21,7 +21,7 @@
   const error = message => notice(message, true);
   const key = text => text.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
   const modeNames = {online:'在线搜索', demo:'脱敏演示', import:'本地 JSON 导入', paste:'粘贴岗位正文', source_page:'Offer岛本页分析'};
-  const platformNames = {himalayas:'Himalayas', offerdao:'Offer岛', greenhouse:'Greenhouse', careerjet:'Careerjet 中国', boss:'旧 BOSS 批次'};
+  const platformNames = {himalayas:'Himalayas', v2ex:'V2EX 酷工作', offerdao:'Offer岛', greenhouse:'Greenhouse', careerjet:'Careerjet 中国', boss:'旧 BOSS 批次'};
   const evaluationNames = {local_rules:'本地规则', local_fallback:'模型不可用 · 本地规则', model_with_rules:'模型提取 · 规则分档', model:'模型建议'};
   const gradeNames = ['高度匹配', '较为匹配', '部分匹配', '证据不足', '条件不符'];
   // Decorative vector marks stay monochrome across platforms.
@@ -801,7 +801,8 @@
     get('offerdao-query').required = offer;
     get('discovery-remote-terms').hidden = offer || mode === 'paste';
     get('discovery-paste-jd').hidden = !online;
-    get('discovery-country').disabled = !online || offer;
+    const v2ex = online && get('discovery-platform').value === 'v2ex';
+    get('discovery-country').disabled = !online || offer || v2ex;
     get('offerdao-query').disabled = !offer;
     if (offer) recommendOfferQuery();
     get('discovery-file-field').hidden = mode !== 'import';
@@ -813,7 +814,7 @@
     get('discovery-online').hidden = online;
     get('discovery-source-label').textContent = online ? 'Himalayas · 远程' : mode === 'import' ? '本地文件' : mode === 'paste' ? '手动粘贴' : '脱敏演示';
     get('discovery-city-field').hidden = online || mode === 'paste';
-    get('discovery-country-field').hidden = !online || offer;
+    get('discovery-country-field').hidden = !online || offer || v2ex;
     get('discovery-type-field').hidden = !online || offer;
     get('discovery-submit').textContent = {
       online:resumeId ? '搜索并排名' : '搜索岗位', import:'导入并排名', paste:'分析岗位正文', demo:'运行脱敏演示',
@@ -822,8 +823,8 @@
       ? (offerSupported === false ? '当前运行的后端缺少 Offer岛接口，请重启工作台。'
         : offerReady === false ? 'Offer岛尚未配置个人 API Key，可切换来源或粘贴 JD。'
         : resumeId ? '' : '添加简历可自动匹配。')
-      : online
-      ? ''
+      : v2ex ? '仅搜索酷工作近期帖，清空关键词可查看全部近期帖。'
+      : online ? ''
       : mode === 'import' ? '读取你选择的本地文件，按职位词筛选。'
       : mode === 'paste' ? '' : '使用内置虚构岗位。';
     for (const id of ['discovery-platform', 'offerdao-type', 'discovery-job-type']) {
@@ -1067,6 +1068,10 @@
     }
     heading.append(metadata);
     let application;
+    if (job.source === 'v2ex' && /^https:\/\/www\.v2ex\.com\/t\/\d+$/.test(job.url)) {
+      application = offerLink(job.url, '查看 V2EX 招聘原帖');
+      application.className = 'button-link';
+    }
     if (['offerdao','himalayas'].includes(job.source)) {
       const draftKey = JSON.stringify([resumeId,resumeVersion,job.source,job.source_id || job.url,job.title,job.jd,job.jd_summary,job.contact_emails,job.application_url,job.url,job.original_source_url]);
       if (!applicationDrafts.has(draftKey)) {
@@ -1169,7 +1174,7 @@
     jd.open = Boolean(open);
     jd.append(el('summary',job.jd?'查看 JD 原文':'查看岗位摘要'),el('pre',job.jd || job.jd_summary || '未提供岗位描述'));
     detail.append(jd);
-    if (job.source === 'offerdao') return;
+    if (['offerdao','v2ex'].includes(job.source)) return;
     const url = job.url || job.source_page_url;
     if (url && /^https?:\/\//i.test(url)) {
       const link = el('a',job.url ? '打开岗位原页' : '打开来源列表页');
@@ -1696,6 +1701,7 @@
       area.append(el('p',batch.jobs.length ? '没有符合当前筛选条件的岗位。' :
         batch.stage === 'failed' ? (offerPreview ? '查询未完成。可切换来源或通过「粘贴 JD」继续分析。'
           : '本轮没有可显示的岗位。请查看上方失败原因。') :
+        batch.stage === 'complete' && batch.platform === 'v2ex' ? '近期帖子没有命中。试试 AI、Python 等短词，或清空关键词重新搜索。' :
         terminal(batch.stage) ? '本轮没有匹配岗位。可调整搜索词或城市。' : batch.stage === 'idle' ? '等待搜索。' : '等待后台获取岗位。','empty'));
       if (offerPreview && batch.platform === 'offerdao' && batch.stage === 'complete' && !batch.jobs.length && offerPage) {
         area.append(offerAdjustments());
@@ -1717,7 +1723,7 @@
       const heading = el('span',undefined,'discovery-job-heading');
       heading.append(el('strong',job.title || '未提供岗位名'),label);
       card.append(heading,
-        el('span',[job.company,job.city || (job.remote ? '远程' : null),mixedSources ? platformNames[job.source] : null].filter(Boolean).join(' · '),'muted'),
+        el('span',[job.company,job.city || (job.remote ? '远程' : null),job.source === 'v2ex' ? job.published_at?.slice(0,10) : mixedSources ? platformNames[job.source] : null].filter(Boolean).join(' · '),'muted'),
         el('span',usePriority() && job.analysis ? job.analysis.grade+' · '+job.analysis.reason : job.analysis?.reason || job.error || (offerPreview && !resumeId ? '添加简历后可匹配' : '等待分析'),'discovery-job-reason'));
       if (job.analysis && !desktop.matches) card.append(el('span','查看证据 →','muted'));
       card.onclick = () => {
@@ -1789,10 +1795,11 @@
       (terminal(stage) && (counts.selected ?? 0) < limit ? ' · 候选少于目标 '+limit+' 条'+
         (batch.mode === 'online' && stage === 'complete' ? '（本轮符合条件的岗位不足）' : '') : '');
     const attribution = get('discovery-attribution');
-    attribution.textContent = offer ? 'Offer岛' : 'Himalayas';
-    attribution.href = offer ? 'https://offerdao.ai/' : 'https://himalayas.app/';
+    const v2ex = batch.platform === 'v2ex';
+    attribution.textContent = v2ex ? platformNames.v2ex : offer ? 'Offer岛' : 'Himalayas';
+    attribution.href = v2ex ? 'https://www.v2ex.com/go/jobs' : offer ? 'https://offerdao.ai/' : 'https://himalayas.app/';
     attribution.setAttribute('aria-label', '岗位来源 '+attribution.textContent);
-    attribution.hidden = !offer && !(batch.mode === 'online' && batch.platform === 'himalayas') && !jobs.some(job => job.source === 'himalayas');
+    attribution.hidden = !v2ex && !offer && !(batch.mode === 'online' && batch.platform === 'himalayas') && !jobs.some(job => job.source === 'himalayas');
     get('discovery-queries').textContent = Object.entries(counts.queries || {})
       .filter(([entered,actual]) => entered !== actual)
       .map(([entered,actual])=>entered+' → '+actual).join(' · ');
@@ -1955,11 +1962,12 @@
       const pasted = mode === 'paste';
       const limit = pasted ? 1 : get('discovery-limit').valueAsNumber;
       if (pasted) terms.length = 0;
-      if ((!terms.length && !pasted) || terms.length > 5 || terms.some(term=>term.length < 2 || term.length > 48 || /[。！？；;]/.test(term))) throw Error('请输入 1–5 个不同的短职位词，每个 2–48 字。');
+      const platform = mode === 'online' ? get('discovery-platform').value : 'himalayas';
+      if ((!terms.length && !pasted && platform !== 'v2ex') || terms.length > 5 || terms.some(term=>term.length < 2 || term.length > 48 || /[。！？；;]/.test(term))) throw Error('请输入 1–5 个不同的短职位词，每个 2–48 字。');
       if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw Error('候选数量必须是 1–100 的整数。');
       const sourceOptions = mode === 'online' ? {
         job_type:get('discovery-job-type').value,
-        country:get('discovery-country').value.toUpperCase() || null,
+        country:platform === 'v2ex' ? null : get('discovery-country').value.toUpperCase() || null,
       } : {};
       let jobs = [];
       if (pasted) {
@@ -1981,7 +1989,7 @@
         if (!Array.isArray(jobs) || !jobs.length || jobs.length > 1000) throw Error('文件须包含 1–1000 条岗位。');
       }
       const task = await post('/api/discovery/tasks',{
-        resume_id:submittedResume, platform:'himalayas', mode, limit, terms, jobs, ...sourceOptions,
+        resume_id:submittedResume, platform, mode, limit, terms, jobs, ...sourceOptions,
         city:mode === 'online' || pasted ? null : get('discovery-city').value.trim() || null,
         ...availability(),
         degree:get('discovery-degree').value || null,
